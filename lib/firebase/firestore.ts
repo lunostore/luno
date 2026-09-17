@@ -1747,16 +1747,39 @@ export async function getCampaignById(id: string): Promise<AdCampaign | null> {
 export async function getCampaignBySlug(slug: string): Promise<AdCampaign | null> {
   if (!slug) return null;
   try {
-    const cleanSlug = slug.trim().toLowerCase();
-    const q = query(collection(db, "campaigns"), where("slug", "==", cleanSlug), limit(1));
-    const snap = await getDocs(q);
-    if (!snap.empty) {
-      const d = snap.docs[0];
-      return { id: d.id, ...d.data() } as AdCampaign;
+    const rawClean = slug.trim();
+    let cleanSlug = rawClean.toLowerCase();
+    try {
+      cleanSlug = decodeURIComponent(rawClean).trim().toLowerCase();
+    } catch {
+      // Keep raw clean
     }
-    // Try finding by doc ID as fallback
+
+    // 1. Direct query by slug field
+    try {
+      const q = query(collection(db, "campaigns"), where("slug", "==", cleanSlug), limit(1));
+      const snap = await getDocs(q);
+      if (!snap.empty) {
+        const d = snap.docs[0];
+        return { id: d.id, ...d.data() } as AdCampaign;
+      }
+    } catch (queryErr) {
+      console.warn("Firestore where slug query failed, falling back:", queryErr);
+    }
+
+    // 2. Try finding by doc ID directly as fallback
     const direct = await getCampaignById(cleanSlug);
-    return direct;
+    if (direct) return direct;
+
+    // 3. Fallback: scan all campaigns in memory in case of slight casing or spacing differences
+    const all = await getCampaigns();
+    const found = all.find(
+      (c) =>
+        c.slug?.trim().toLowerCase() === cleanSlug ||
+        c.id === cleanSlug ||
+        c.name?.trim().toLowerCase() === cleanSlug
+    );
+    return found || null;
   } catch (err) {
     console.error("Error fetching campaign by slug:", err);
     return null;

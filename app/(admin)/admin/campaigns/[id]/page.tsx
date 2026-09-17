@@ -25,6 +25,7 @@ import {
   updateCampaign,
   deleteCampaign,
   subscribeToVisitorSessions,
+  getTimestampMs,
   type AdCampaign,
   type VisitorAnalyticsSummary,
   type VisitorSession,
@@ -180,7 +181,7 @@ export default function SingleCampaignDetailPage() {
       browserCounts[b] = (browserCounts[b] || 0) + 1;
 
       // Live status
-      const updatedMs = s.updatedAtMs || 0;
+      const updatedMs = s.updatedAtMs || getTimestampMs(s.lastActive) || 0;
       if (now - updatedMs <= liveWindow && updatedMs > 0) {
         liveCount++;
       }
@@ -317,12 +318,12 @@ export default function SingleCampaignDetailPage() {
   if (!campaign) return null;
 
   return (
-    <div className="space-y-8 pb-16">
+    <div className="space-y-6 pb-16">
       {/* ── Top Bar with Back Link ── */}
       <div className="flex items-center justify-between">
         <Link
           href="/admin/campaigns"
-          className="inline-flex items-center gap-2 text-xs font-bold text-zinc-500 hover:text-zinc-900 dark:hover:text-white transition-colors"
+          className="inline-flex items-center gap-2 text-xs font-bold text-zinc-600 hover:text-zinc-900 transition-colors"
         >
           <ArrowRight size={16} />
           <span>العودة لجميع الحملات</span>
@@ -334,8 +335,8 @@ export default function SingleCampaignDetailPage() {
             onClick={handleToggleStatus}
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
               campaign.status === "active"
-                ? "bg-emerald-500/10 text-emerald-600 border border-emerald-500/20"
-                : "bg-amber-500/10 text-amber-600 border border-amber-500/20"
+                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                : "bg-amber-50 text-amber-700 border border-amber-200"
             }`}
           >
             <span
@@ -349,54 +350,54 @@ export default function SingleCampaignDetailPage() {
           <button
             type="button"
             onClick={() => setEditModalOpen(true)}
-            className="p-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
+            className="p-2 rounded-xl bg-white border border-zinc-200 text-zinc-700 hover:bg-zinc-50 transition-colors cursor-pointer shadow-sm"
             title="تعديل الإعدادات"
           >
-            <Edit3 size={16} />
+            <Edit3 size={15} />
           </button>
 
           <button
             type="button"
             onClick={handleDelete}
-            className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 text-rose-600 transition-colors cursor-pointer"
+            className="p-2 rounded-xl bg-rose-50 border border-rose-200 text-rose-600 hover:bg-rose-100 transition-colors cursor-pointer shadow-sm"
             title="حذف الحملة"
           >
-            <Trash2 size={16} />
+            <Trash2 size={15} />
           </button>
         </div>
       </div>
 
-      {/* ── Main Campaign Header Card ── */}
-      <div className="bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-950 text-white rounded-3xl p-6 sm:p-8 border border-zinc-800 shadow-2xl space-y-6">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
+      {/* ── Main Campaign Header Card (Clean White Mode) ── */}
+      <div className="bg-white rounded-2xl p-6 sm:p-7 border border-zinc-200/80 shadow-sm space-y-6 text-zinc-900">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-5">
           <div className="space-y-2">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-3 py-1 rounded-full text-xs font-black bg-amber-500 text-black">
+              <span className="px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">
                 {campaign.platform}
               </span>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-mono bg-zinc-800 text-zinc-300">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-mono bg-zinc-100 text-zinc-600 border border-zinc-200">
                 {campaign.medium}
               </span>
               {stats.liveCount > 0 && (
-                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-ping" />
+                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping" />
                   <span>{stats.liveCount} زائر مباشر الآن من الإعلان</span>
                 </span>
               )}
             </div>
 
-            <h1 className="text-2xl sm:text-3xl font-black text-white">{campaign.name}</h1>
+            <h1 className="text-xl sm:text-2xl font-black text-zinc-900">{campaign.name}</h1>
 
             {campaign.notes && (
-              <p className="text-xs text-zinc-400 max-w-2xl">{campaign.notes}</p>
+              <p className="text-xs text-zinc-500 max-w-2xl leading-relaxed">{campaign.notes}</p>
             )}
           </div>
 
           {/* Target Box */}
-          <div className="shrink-0 bg-zinc-900/90 border border-zinc-800 rounded-2xl p-4 flex items-center gap-3.5">
+          <div className="shrink-0 bg-zinc-50 border border-zinc-200 rounded-2xl p-4 flex items-center gap-3.5">
             {campaign.targetType === "product" ? (
               <>
-                <div className="w-12 h-12 rounded-xl bg-zinc-800 overflow-hidden relative shrink-0 border border-zinc-700">
+                <div className="w-12 h-12 rounded-xl bg-zinc-200 overflow-hidden relative shrink-0 border border-zinc-300">
                   <Image
                     src={campaign.targetProductImage || "/placeholder.jpg"}
                     alt={campaign.targetProductName || "منتج"}
@@ -405,24 +406,24 @@ export default function SingleCampaignDetailPage() {
                   />
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold text-amber-400 block uppercase tracking-wider">
+                  <span className="text-[10px] font-bold text-amber-700 block uppercase tracking-wider">
                     المنتج المستهدف بالإعلان
                   </span>
-                  <p className="text-xs font-bold text-zinc-100 max-w-[180px] truncate">
+                  <p className="text-xs font-bold text-zinc-900 max-w-[180px] truncate">
                     {campaign.targetProductName || "منتج المتجر"}
                   </p>
                 </div>
               </>
             ) : (
               <>
-                <div className="w-12 h-12 rounded-xl bg-blue-950/60 text-blue-400 flex items-center justify-center shrink-0 border border-blue-800/40">
+                <div className="w-12 h-12 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-200">
                   <Globe size={22} />
                 </div>
                 <div>
-                  <span className="text-[10px] font-bold text-blue-400 block uppercase tracking-wider">
+                  <span className="text-[10px] font-bold text-blue-600 block uppercase tracking-wider">
                     الوجهة المستهدفة
                   </span>
-                  <p className="text-xs font-bold text-zinc-100">المتجر ككل (الصفحة الرئيسية)</p>
+                  <p className="text-xs font-bold text-zinc-900">المتجر ككل (الصفحة الرئيسية)</p>
                 </div>
               </>
             )}
@@ -430,25 +431,25 @@ export default function SingleCampaignDetailPage() {
         </div>
 
         {/* ── Link Box (Short & Full) ── */}
-        <div className="pt-6 border-t border-zinc-800/80 grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="pt-5 border-t border-zinc-100 grid grid-cols-1 lg:grid-cols-2 gap-4">
           {/* 1. Short Clean Link */}
-          <div className="bg-zinc-900/60 border border-zinc-800 rounded-2xl p-4 space-y-2">
+          <div className="bg-amber-50/40 border border-amber-200/70 rounded-2xl p-4 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-amber-400 flex items-center gap-1.5">
-                <Sparkles size={14} />
+              <span className="text-xs font-black text-amber-800 flex items-center gap-1.5">
+                <Sparkles size={14} className="text-amber-600" />
                 <span>الرابط القصير الذكي (لإعلاناتك وبايو الحساب):</span>
               </span>
-              <span className="text-[10px] text-emerald-400 font-bold">جاهز وموثوق للعملاء</span>
+              <span className="text-[10px] text-emerald-600 font-bold">جاهز وموثوق للعملاء</span>
             </div>
 
-            <div className="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded-xl p-2.5">
-              <span className="flex-1 font-mono text-xs text-zinc-200 truncate dir-ltr select-all">
+            <div className="flex items-center gap-2 bg-white border border-amber-200 rounded-xl p-2.5 shadow-sm">
+              <span className="flex-1 font-mono text-xs text-zinc-800 font-bold truncate dir-ltr select-all">
                 {shortUrl}
               </span>
               <button
                 type="button"
                 onClick={handleCopyShort}
-                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-black rounded-lg text-xs font-black flex items-center gap-1.5 transition-all cursor-pointer shrink-0 shadow-sm"
+                className="px-3 py-1.5 bg-amber-500 hover:bg-amber-600 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer shrink-0 shadow-sm"
               >
                 {copiedShort ? <Check size={14} /> : <Copy size={14} />}
                 <span>{copiedShort ? "تم النسخ!" : "نسخ"}</span>
@@ -457,34 +458,34 @@ export default function SingleCampaignDetailPage() {
                 href={shortUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="p-1.5 bg-zinc-800 hover:bg-zinc-700 text-zinc-300 rounded-lg text-xs transition-colors shrink-0"
+                className="p-1.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 rounded-lg text-xs transition-colors shrink-0"
                 title="فتح الرابط وتجربته"
               >
                 <ExternalLink size={14} />
               </a>
             </div>
-            <p className="text-[10px] text-zinc-400 leading-tight">
+            <p className="text-[10px] text-zinc-500 leading-tight">
               يعيد التوجيه في جزء من الثانية مع حقن معلمات التتبع في جلسة العميل بدقة.
             </p>
           </div>
 
           {/* 2. Full UTM Tracking URL */}
-          <div className="bg-zinc-900/60 border border-zinc-800 rounded-2xl p-4 space-y-2">
+          <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4 space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-xs font-black text-zinc-300">
+              <span className="text-xs font-bold text-zinc-700">
                 الرابط الكامل بمعلمات التتبع (Full UTM URL):
               </span>
-              <span className="text-[10px] text-zinc-500">للاستخدام المباشر في لوحات الإعلانات</span>
+              <span className="text-[10px] text-zinc-400">للاستخدام المباشر في منصات الإعلانات</span>
             </div>
 
-            <div className="flex items-center gap-2 bg-zinc-950 border border-zinc-800 rounded-xl p-2.5">
-              <span className="flex-1 font-mono text-[11px] text-zinc-400 truncate dir-ltr select-all">
+            <div className="flex items-center gap-2 bg-white border border-zinc-200 rounded-xl p-2.5 shadow-sm">
+              <span className="flex-1 font-mono text-[11px] text-zinc-600 truncate dir-ltr select-all">
                 {fullTrackingUrl}
               </span>
               <button
                 type="button"
                 onClick={handleCopyFull}
-                className="px-3 py-1.5 bg-zinc-800 hover:bg-zinc-700 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                className="px-3 py-1.5 bg-zinc-800 hover:bg-zinc-900 text-white rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer shrink-0"
               >
                 {copiedFull ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
                 <span>{copiedFull ? "تم!" : "نسخ"}</span>
@@ -494,12 +495,12 @@ export default function SingleCampaignDetailPage() {
         </div>
       </div>
 
-      {/* ── Key Metrics Grid ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+      {/* ── Key Metrics Grid (Clean White Mode) ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
         {/* Total Visits */}
-        <div className="bg-white dark:bg-zinc-900 p-5 rounded-2xl border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-1">
-          <span className="text-xs text-zinc-400 font-bold block">الزيارات الفعلية</span>
-          <div className="flex items-baseline gap-2">
+        <div className="bg-white p-5 rounded-2xl border border-zinc-200/80 shadow-sm space-y-1">
+          <span className="text-xs text-zinc-500 font-bold block">الزيارات الفعلية</span>
+          <div className="flex items-baseline gap-1.5">
             <h3 className="text-2xl font-black text-blue-600">{stats.totalVisits}</h3>
             <span className="text-xs text-blue-600/70 font-bold">نقرة</span>
           </div>
@@ -507,21 +508,19 @@ export default function SingleCampaignDetailPage() {
         </div>
 
         {/* Unique Visitors */}
-        <div className="bg-white dark:bg-zinc-900 p-5 rounded-2xl border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-1">
-          <span className="text-xs text-zinc-400 font-bold block">زوار فريدون</span>
-          <div className="flex items-baseline gap-2">
-            <h3 className="text-2xl font-black text-zinc-900 dark:text-zinc-100">
-              {stats.uniqueVisitors}
-            </h3>
+        <div className="bg-white p-5 rounded-2xl border border-zinc-200/80 shadow-sm space-y-1">
+          <span className="text-xs text-zinc-500 font-bold block">زوار فريدون</span>
+          <div className="flex items-baseline gap-1.5">
+            <h3 className="text-2xl font-black text-zinc-900">{stats.uniqueVisitors}</h3>
             <span className="text-xs text-zinc-400 font-bold">شخص</span>
           </div>
           <p className="text-[10px] text-zinc-400">بدون تكرار لنفس الزائر</p>
         </div>
 
         {/* Reached Cart */}
-        <div className="bg-white dark:bg-zinc-900 p-5 rounded-2xl border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-1">
-          <span className="text-xs text-amber-500 font-bold block">أضافوا للسلة</span>
-          <div className="flex items-baseline gap-2">
+        <div className="bg-white p-5 rounded-2xl border border-zinc-200/80 shadow-sm space-y-1">
+          <span className="text-xs text-amber-600 font-bold block">أضافوا للسلة</span>
+          <div className="flex items-baseline gap-1.5">
             <h3 className="text-2xl font-black text-amber-600">{stats.reachedCart}</h3>
             <span className="text-xs text-amber-600/70 font-bold">عميل</span>
           </div>
@@ -529,9 +528,9 @@ export default function SingleCampaignDetailPage() {
         </div>
 
         {/* Reached Checkout */}
-        <div className="bg-white dark:bg-zinc-900 p-5 rounded-2xl border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-1">
-          <span className="text-xs text-purple-500 font-bold block">وصلوا للشيك أوت</span>
-          <div className="flex items-baseline gap-2">
+        <div className="bg-white p-5 rounded-2xl border border-zinc-200/80 shadow-sm space-y-1">
+          <span className="text-xs text-purple-600 font-bold block">وصلوا للشيك أوت</span>
+          <div className="flex items-baseline gap-1.5">
             <h3 className="text-2xl font-black text-purple-600">{stats.reachedCheckout}</h3>
             <span className="text-xs text-purple-600/70 font-bold">عميل</span>
           </div>
@@ -539,9 +538,9 @@ export default function SingleCampaignDetailPage() {
         </div>
 
         {/* Converted Orders */}
-        <div className="bg-white dark:bg-zinc-900 p-5 rounded-2xl border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-1">
+        <div className="bg-white p-5 rounded-2xl border border-zinc-200/80 shadow-sm space-y-1">
           <span className="text-xs text-emerald-600 font-bold block">الطلبات المكتملة</span>
-          <div className="flex items-baseline gap-2">
+          <div className="flex items-baseline gap-1.5">
             <h3 className="text-2xl font-black text-emerald-600">{stats.convertedOrders}</h3>
             <span className="text-xs text-emerald-600/70 font-bold">طلب مؤكد</span>
           </div>
@@ -549,9 +548,9 @@ export default function SingleCampaignDetailPage() {
         </div>
 
         {/* Conversion Rate */}
-        <div className="bg-white dark:bg-zinc-900 p-5 rounded-2xl border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-1">
-          <span className="text-xs text-emerald-500 font-bold block">معدل التحويل (Conv)</span>
-          <div className="flex items-baseline gap-2">
+        <div className="bg-white p-5 rounded-2xl border border-zinc-200/80 shadow-sm space-y-1">
+          <span className="text-xs text-emerald-600 font-bold block">معدل التحويل (Conv)</span>
+          <div className="flex items-baseline gap-1.5">
             <h3 className="text-2xl font-black text-emerald-600">{stats.convRate}%</h3>
           </div>
           <p className="text-[10px] text-zinc-400">نسبة الشراء من الزوار</p>
@@ -560,23 +559,23 @@ export default function SingleCampaignDetailPage() {
 
       {/* ── Financials Card (If budget is set) ── */}
       {stats.budget > 0 && (
-        <div className="bg-white dark:bg-zinc-900 p-6 rounded-3xl border border-zinc-100 dark:border-zinc-800 shadow-sm">
+        <div className="bg-white p-6 rounded-2xl border border-zinc-200/80 shadow-sm">
           <div className="flex items-center gap-2 mb-4">
             <DollarSign size={18} className="text-amber-500" />
-            <h3 className="text-sm font-black text-zinc-900 dark:text-zinc-100">
+            <h3 className="text-sm font-black text-zinc-900">
               تحليل التكلفة والميزانية المرصودة للحملة
             </h3>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
-              <span className="text-xs text-zinc-400 font-bold block mb-1">الميزانية المخصصة</span>
-              <h4 className="text-xl font-black text-zinc-900 dark:text-zinc-100">
+            <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200">
+              <span className="text-xs text-zinc-500 font-bold block mb-1">الميزانية المخصصة</span>
+              <h4 className="text-xl font-black text-zinc-900">
                 {formatPrice(stats.budget)}
               </h4>
             </div>
 
-            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
-              <span className="text-xs text-zinc-400 font-bold block mb-1">
+            <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200">
+              <span className="text-xs text-zinc-500 font-bold block mb-1">
                 تكلفة النقرة / الزيارة (CPV)
               </span>
               <h4 className="text-xl font-black text-blue-600">
@@ -584,8 +583,8 @@ export default function SingleCampaignDetailPage() {
               </h4>
             </div>
 
-            <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800">
-              <span className="text-xs text-zinc-400 font-bold block mb-1">
+            <div className="p-4 rounded-xl bg-zinc-50 border border-zinc-200">
+              <span className="text-xs text-zinc-500 font-bold block mb-1">
                 تكلفة الاستحواذ على الطلب (CPA)
               </span>
               <h4 className="text-xl font-black text-emerald-600">
@@ -596,10 +595,10 @@ export default function SingleCampaignDetailPage() {
         </div>
       )}
 
-      {/* ── Visual Conversion Funnel ── */}
-      <div className="bg-white dark:bg-zinc-900 p-6 sm:p-7 rounded-3xl border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-6">
+      {/* ── Visual Conversion Funnel (Clean White Mode) ── */}
+      <div className="bg-white p-6 sm:p-7 rounded-2xl border border-zinc-200/80 shadow-sm space-y-6">
         <div>
-          <h3 className="text-base font-black text-zinc-900 dark:text-zinc-100">
+          <h3 className="text-base font-black text-zinc-900">
             قمع التحويل البيعي للحملة (Campaign Purchase Funnel)
           </h3>
           <p className="text-xs text-zinc-500 mt-0.5">
@@ -611,15 +610,15 @@ export default function SingleCampaignDetailPage() {
           {/* Step 1: Visits */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs font-bold">
-              <span className="flex items-center gap-2 text-zinc-800 dark:text-zinc-200">
-                <span className="w-5 h-5 rounded-full bg-blue-100 dark:bg-blue-900 text-blue-600 dark:text-blue-300 flex items-center justify-center text-[10px] font-black">
+              <span className="flex items-center gap-2 text-zinc-800">
+                <span className="w-5 h-5 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center text-[10px] font-black">
                   1
                 </span>
                 <span>زيارة الإعلان (Visits)</span>
               </span>
               <span className="text-blue-600">{stats.totalVisits} زيارة (100%)</span>
             </div>
-            <div className="w-full h-3 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+            <div className="w-full h-3 bg-zinc-100 rounded-full overflow-hidden">
               <div className="h-full bg-blue-500 rounded-full w-full" />
             </div>
           </div>
@@ -627,8 +626,8 @@ export default function SingleCampaignDetailPage() {
           {/* Step 2: Reached Cart */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs font-bold">
-              <span className="flex items-center gap-2 text-zinc-800 dark:text-zinc-200">
-                <span className="w-5 h-5 rounded-full bg-amber-100 dark:bg-amber-900 text-amber-600 dark:text-amber-300 flex items-center justify-center text-[10px] font-black">
+              <span className="flex items-center gap-2 text-zinc-800">
+                <span className="w-5 h-5 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-[10px] font-black">
                   2
                 </span>
                 <span>الإضافة للسلة (Added to Cart)</span>
@@ -641,7 +640,7 @@ export default function SingleCampaignDetailPage() {
                 %)
               </span>
             </div>
-            <div className="w-full h-3 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+            <div className="w-full h-3 bg-zinc-100 rounded-full overflow-hidden">
               <div
                 className="h-full bg-amber-500 rounded-full transition-all duration-500"
                 style={{
@@ -658,8 +657,8 @@ export default function SingleCampaignDetailPage() {
           {/* Step 3: Reached Checkout */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs font-bold">
-              <span className="flex items-center gap-2 text-zinc-800 dark:text-zinc-200">
-                <span className="w-5 h-5 rounded-full bg-purple-100 dark:bg-purple-900 text-purple-600 dark:text-purple-300 flex items-center justify-center text-[10px] font-black">
+              <span className="flex items-center gap-2 text-zinc-800">
+                <span className="w-5 h-5 rounded-full bg-purple-100 text-purple-700 flex items-center justify-center text-[10px] font-black">
                   3
                 </span>
                 <span>الوصول لصفحة الدفع (Reached Checkout)</span>
@@ -672,7 +671,7 @@ export default function SingleCampaignDetailPage() {
                 %)
               </span>
             </div>
-            <div className="w-full h-3 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+            <div className="w-full h-3 bg-zinc-100 rounded-full overflow-hidden">
               <div
                 className="h-full bg-purple-500 rounded-full transition-all duration-500"
                 style={{
@@ -689,8 +688,8 @@ export default function SingleCampaignDetailPage() {
           {/* Step 4: Completed Order */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between text-xs font-bold">
-              <span className="flex items-center gap-2 text-zinc-800 dark:text-zinc-200">
-                <span className="w-5 h-5 rounded-full bg-emerald-100 dark:bg-emerald-900 text-emerald-600 dark:text-emerald-300 flex items-center justify-center text-[10px] font-black">
+              <span className="flex items-center gap-2 text-zinc-800">
+                <span className="w-5 h-5 rounded-full bg-emerald-100 text-emerald-700 flex items-center justify-center text-[10px] font-black">
                   4
                 </span>
                 <span>إتمام الشراء بنجاح (Order Converted)</span>
@@ -699,7 +698,7 @@ export default function SingleCampaignDetailPage() {
                 {stats.convertedOrders} طلب ({stats.convRate}%)
               </span>
             </div>
-            <div className="w-full h-3 bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+            <div className="w-full h-3 bg-zinc-100 rounded-full overflow-hidden">
               <div
                 className="h-full bg-emerald-500 rounded-full transition-all duration-500"
                 style={{
@@ -715,41 +714,41 @@ export default function SingleCampaignDetailPage() {
         </div>
       </div>
 
-      {/* ── Devices & Live Visitors Table ── */}
+      {/* ── Devices & Live Visitors Table (Clean White Mode) ── */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Device Breakdown */}
-        <div className="bg-white dark:bg-zinc-900 p-6 rounded-3xl border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-4">
-          <h3 className="text-sm font-black text-zinc-900 dark:text-zinc-100">
+        <div className="bg-white p-6 rounded-2xl border border-zinc-200/80 shadow-sm space-y-4">
+          <h3 className="text-sm font-black text-zinc-900">
             توزيع أجهزة الزوار للإعلان
           </h3>
 
           <div className="space-y-3">
-            <div className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-100 dark:border-zinc-800">
+            <div className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 border border-zinc-200">
               <div className="flex items-center gap-2.5">
                 <Smartphone size={16} className="text-blue-500" />
-                <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">موبايل</span>
+                <span className="text-xs font-bold text-zinc-700">موبايل</span>
               </div>
-              <span className="text-xs font-black text-zinc-900 dark:text-zinc-100">
+              <span className="text-xs font-black text-zinc-900">
                 {stats.deviceCounts.mobile} زيارة
               </span>
             </div>
 
-            <div className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-100 dark:border-zinc-800">
+            <div className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 border border-zinc-200">
               <div className="flex items-center gap-2.5">
                 <Monitor size={16} className="text-purple-500" />
-                <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">كمبيوتر</span>
+                <span className="text-xs font-bold text-zinc-700">كمبيوتر</span>
               </div>
-              <span className="text-xs font-black text-zinc-900 dark:text-zinc-100">
+              <span className="text-xs font-black text-zinc-900">
                 {stats.deviceCounts.desktop} زيارة
               </span>
             </div>
 
-            <div className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 dark:bg-zinc-950 border border-zinc-100 dark:border-zinc-800">
+            <div className="flex items-center justify-between p-3 rounded-xl bg-zinc-50 border border-zinc-200">
               <div className="flex items-center gap-2.5">
                 <Tablet size={16} className="text-amber-500" />
-                <span className="text-xs font-bold text-zinc-700 dark:text-zinc-300">تابلت</span>
+                <span className="text-xs font-bold text-zinc-700">تابلت</span>
               </div>
-              <span className="text-xs font-black text-zinc-900 dark:text-zinc-100">
+              <span className="text-xs font-black text-zinc-900">
                 {stats.deviceCounts.tablet} زيارة
               </span>
             </div>
@@ -757,10 +756,10 @@ export default function SingleCampaignDetailPage() {
         </div>
 
         {/* Live Visitor Sessions Table */}
-        <div className="lg:col-span-2 bg-white dark:bg-zinc-900 p-6 rounded-3xl border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-4">
+        <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-zinc-200/80 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-black text-zinc-900 dark:text-zinc-100">
+              <h3 className="text-sm font-black text-zinc-900">
                 سجل زوار هذه الحملة ({campaignSessions.length})
               </h3>
               <p className="text-[11px] text-zinc-500">
@@ -776,23 +775,23 @@ export default function SingleCampaignDetailPage() {
           ) : (
             <div className="overflow-x-auto max-h-[350px] overflow-y-auto">
               <table className="w-full text-right text-xs">
-                <thead className="bg-zinc-50 dark:bg-zinc-950 text-zinc-500 font-bold border-b border-zinc-100 dark:border-zinc-800 sticky top-0">
+                <thead className="bg-zinc-50 text-zinc-600 font-bold border-b border-zinc-200 sticky top-0">
                   <tr>
                     <th className="py-2.5 px-3">الجهاز والصفحة</th>
                     <th className="py-2.5 px-3">أقصى مرحلة وصل إليها</th>
                     <th className="py-2.5 px-3">التواجد</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800">
+                <tbody className="divide-y divide-zinc-100">
                   {campaignSessions.slice(0, 20).map((s) => {
                     const now = Date.now();
-                    const isLive = now - (s.updatedAtMs || 0) <= 5 * 60 * 1000;
+                    const isLive = now - (s.updatedAtMs || getTimestampMs(s.lastActive) || 0) <= 5 * 60 * 1000;
 
                     return (
-                      <tr key={s.id} className="hover:bg-zinc-50/60 dark:hover:bg-zinc-800/40">
+                      <tr key={s.id} className="hover:bg-zinc-50/70">
                         <td className="py-3 px-3">
                           <div className="flex flex-col">
-                            <span className="font-bold text-zinc-800 dark:text-zinc-200">
+                            <span className="font-bold text-zinc-800">
                               {s.device} • {s.browser}
                             </span>
                             <span className="text-[10px] text-zinc-400 truncate max-w-[200px]">
@@ -805,12 +804,12 @@ export default function SingleCampaignDetailPage() {
                           <span
                             className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-bold ${
                               s.maxStageRank >= 5
-                                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                                 : s.maxStageRank === 4
-                                ? "bg-purple-50 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300"
+                                ? "bg-purple-50 text-purple-700 border border-purple-200"
                                 : s.maxStageRank === 3
-                                ? "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300"
-                                : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+                                ? "bg-amber-50 text-amber-700 border border-amber-200"
+                                : "bg-zinc-100 text-zinc-700 border border-zinc-200"
                             }`}
                           >
                             {s.maxStageLabel || "تصفح عام"}
@@ -837,23 +836,23 @@ export default function SingleCampaignDetailPage() {
         </div>
       </div>
 
-      {/* ── EDIT SETTINGS MODAL ── */}
+      {/* ── EDIT SETTINGS MODAL (Clean White Mode) ── */}
       <AnimatePresence>
         {editModalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm overflow-y-auto">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="relative w-full max-w-lg bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-2xl p-6 sm:p-7 overflow-hidden my-8"
+              className="relative w-full max-w-lg bg-white rounded-3xl border border-zinc-200 shadow-2xl p-6 sm:p-7 overflow-hidden my-8 text-zinc-900"
             >
-              <div className="flex items-center justify-between pb-4 border-b border-zinc-100 dark:border-zinc-800">
+              <div className="flex items-center justify-between pb-4 border-b border-zinc-100">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-2xl bg-amber-500 text-black flex items-center justify-center font-bold">
+                  <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center font-bold">
                     <Edit3 size={18} />
                   </div>
                   <div>
-                    <h3 className="text-base font-black text-zinc-900 dark:text-zinc-100">
+                    <h3 className="text-base font-black text-zinc-900">
                       تعديل إعدادات الحملة
                     </h3>
                     <p className="text-[11px] text-zinc-500">
@@ -864,7 +863,7 @@ export default function SingleCampaignDetailPage() {
                 <button
                   type="button"
                   onClick={() => setEditModalOpen(false)}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 transition-colors cursor-pointer"
                 >
                   <X size={18} />
                 </button>
@@ -872,7 +871,7 @@ export default function SingleCampaignDetailPage() {
 
               <form onSubmit={handleSaveEdit} className="mt-5 space-y-4 text-xs">
                 <div>
-                  <label className="font-bold text-zinc-800 dark:text-zinc-200 block mb-1">
+                  <label className="font-bold text-zinc-800 block mb-1">
                     اسم الحملة:
                   </label>
                   <input
@@ -880,15 +879,15 @@ export default function SingleCampaignDetailPage() {
                     required
                     value={editName}
                     onChange={(e) => setEditName(e.target.value)}
-                    className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100 text-xs font-semibold focus:outline-none focus:border-amber-500"
+                    className="w-full p-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-zinc-900 text-xs font-semibold focus:bg-white focus:outline-none focus:border-amber-500"
                   />
                 </div>
 
                 <div>
-                  <label className="font-bold text-zinc-800 dark:text-zinc-200 block mb-1">
+                  <label className="font-bold text-zinc-800 block mb-1">
                     الكود القصير للرابط (Slug):
                   </label>
-                  <div className="flex items-center gap-1.5 dir-ltr bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2">
+                  <div className="flex items-center gap-1.5 dir-ltr bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2">
                     <span className="text-zinc-400 font-mono text-xs shrink-0">
                       {origin.replace(/^https?:\/\//, "")}/c/
                     </span>
@@ -903,40 +902,40 @@ export default function SingleCampaignDetailPage() {
                             .replace(/[^a-z0-9_-]/g, "-")
                         )
                       }
-                      className="flex-1 bg-transparent text-zinc-900 dark:text-zinc-100 font-mono font-bold text-xs focus:outline-none"
+                      className="flex-1 bg-transparent text-zinc-900 font-mono font-bold text-xs focus:outline-none"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="font-bold text-zinc-800 dark:text-zinc-200 block mb-1">
+                    <label className="font-bold text-zinc-800 block mb-1">
                       المنصة:
                     </label>
                     <input
                       type="text"
                       value={editPlatform}
                       onChange={(e) => setEditPlatform(e.target.value)}
-                      className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100 text-xs focus:outline-none"
+                      className="w-full p-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-zinc-900 text-xs focus:bg-white focus:outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="font-bold text-zinc-800 dark:text-zinc-200 block mb-1">
+                    <label className="font-bold text-zinc-800 block mb-1">
                       نوع الإعلان:
                     </label>
                     <input
                       type="text"
                       value={editMedium}
                       onChange={(e) => setEditMedium(e.target.value)}
-                      className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100 text-xs focus:outline-none"
+                      className="w-full p-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-zinc-900 text-xs focus:bg-white focus:outline-none"
                     />
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="font-bold text-zinc-800 dark:text-zinc-200 block mb-1">
+                    <label className="font-bold text-zinc-800 block mb-1">
                       الميزانية (ج.م):
                     </label>
                     <input
@@ -944,18 +943,18 @@ export default function SingleCampaignDetailPage() {
                       min="0"
                       value={editBudget}
                       onChange={(e) => setEditBudget(e.target.value)}
-                      className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100 text-xs focus:outline-none"
+                      className="w-full p-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-zinc-900 text-xs focus:bg-white focus:outline-none"
                     />
                   </div>
 
                   <div>
-                    <label className="font-bold text-zinc-800 dark:text-zinc-200 block mb-1">
+                    <label className="font-bold text-zinc-800 block mb-1">
                       الحالة:
                     </label>
                     <select
                       value={editStatus}
                       onChange={(e) => setEditStatus(e.target.value as any)}
-                      className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100 text-xs font-bold focus:outline-none cursor-pointer"
+                      className="w-full p-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-zinc-900 text-xs font-bold focus:bg-white focus:outline-none cursor-pointer"
                     >
                       <option value="active">نشطة</option>
                       <option value="paused">متوقفة مؤقتاً</option>
@@ -964,29 +963,29 @@ export default function SingleCampaignDetailPage() {
                 </div>
 
                 <div>
-                  <label className="font-bold text-zinc-800 dark:text-zinc-200 block mb-1">
+                  <label className="font-bold text-zinc-800 block mb-1">
                     ملاحظات:
                   </label>
                   <textarea
                     rows={2}
                     value={editNotes}
                     onChange={(e) => setEditNotes(e.target.value)}
-                    className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100 text-xs focus:outline-none"
+                    className="w-full p-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-zinc-900 text-xs focus:bg-white focus:outline-none"
                   />
                 </div>
 
-                <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+                <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-100">
                   <button
                     type="button"
                     onClick={() => setEditModalOpen(false)}
-                    className="px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 font-bold hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                    className="px-4 py-2.5 rounded-xl border border-zinc-200 text-zinc-700 font-bold hover:bg-zinc-100 transition-colors cursor-pointer"
                   >
                     إلغاء
                   </button>
                   <button
                     type="submit"
                     disabled={isSaving}
-                    className="px-6 py-2.5 bg-amber-500 hover:bg-amber-600 text-black font-black rounded-xl transition-all shadow-md shadow-amber-500/20 cursor-pointer disabled:opacity-50 flex items-center gap-2"
+                    className="px-6 py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl transition-all shadow-md shadow-amber-500/20 cursor-pointer disabled:opacity-50 flex items-center gap-2"
                   >
                     {isSaving && <Spinner size="sm" />}
                     <span>حفظ التعديلات</span>

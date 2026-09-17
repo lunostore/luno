@@ -139,7 +139,6 @@ export default function AdminCampaignsPage() {
     analyticsData.sessions.forEach((s) => {
       if (!s.isFromCampaign) return;
 
-      // Match by campaignId or by campaignName or by slug
       campaigns.forEach((camp) => {
         const isMatch =
           (s.campaignId && s.campaignId === camp.id) ||
@@ -200,7 +199,6 @@ export default function AdminCampaignsPage() {
   // Filtered campaigns
   const filteredCampaigns = useMemo(() => {
     return campaigns.filter((camp) => {
-      // Search
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
         const matchName = camp.name?.toLowerCase().includes(q);
@@ -210,13 +208,8 @@ export default function AdminCampaignsPage() {
         if (!matchName && !matchSlug && !matchProduct && !matchPlatform) return false;
       }
 
-      // Platform
       if (platformFilter !== "all" && camp.platform !== platformFilter) return false;
-
-      // Status
       if (statusFilter !== "all" && camp.status !== statusFilter) return false;
-
-      // Target Type
       if (targetFilter !== "all" && camp.targetType !== targetFilter) return false;
 
       return true;
@@ -321,12 +314,11 @@ export default function AdminCampaignsPage() {
         toast.success("تم تحديث إعدادات الحملة بنجاح!");
       } else {
         await createCampaign(campaignPayload);
-        toast.success("تم إنشاء الحملة الإعلانية وتوليد الرابط القصير بنجاح!");
+        toast.success("تم إنشاء الحملة وتوليد الرابط القصير بنجاح!");
       }
 
       setModalOpen(false);
-    } catch (err: any) {
-      console.error("Error saving campaign:", err);
+    } catch {
       toast.error("حدث خطأ أثناء حفظ الحملة");
     } finally {
       setIsSubmitting(false);
@@ -339,7 +331,7 @@ export default function AdminCampaignsPage() {
     try {
       await updateCampaign(camp.id, { status: newStatus });
       toast.success(newStatus === "active" ? "تم تفعيل الحملة" : "تم إيقاف الحملة مؤقتاً");
-    } catch (err) {
+    } catch {
       toast.error("فشل تغيير حالة الحملة");
     }
   };
@@ -350,7 +342,7 @@ export default function AdminCampaignsPage() {
       try {
         await deleteCampaign(camp.id);
         toast.success("تم حذف الحملة بنجاح");
-      } catch (err) {
+      } catch {
         toast.error("فشل حذف الحملة");
       }
     }
@@ -377,42 +369,38 @@ export default function AdminCampaignsPage() {
   }
 
   return (
-    <div className="space-y-8 pb-16">
-      {/* ── Top Header Banner ── */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-zinc-950 via-zinc-900 to-zinc-950 text-white p-6 sm:p-8 border border-zinc-800 shadow-2xl">
-        <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-500/10 border border-amber-500/20 text-amber-400 text-xs font-bold">
-              <Megaphone size={14} />
-              <span>نظام إدارة الحملات الترويجية والروابط المختصرة</span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-              الحملات الإعلانية ومتابعة العائد
-            </h1>
-            <p className="text-xs sm:text-sm text-zinc-400 max-w-2xl leading-relaxed">
-              أنشئ روابط قصيرة ذكية وموثوقة لمتجرك أو لمنتجاتك المحددة، تتبع نقرات وزيارات إعلاناتك على تيك توك وإنستجرام، واعرف بدقة الأوردرات ونسبة التحويل الناتجة عن كل حملة.
-            </p>
+    <div className="space-y-6 pb-16">
+      {/* ── Top Header Banner (Clean White Mode) ── */}
+      <div className="bg-white p-6 sm:p-7 rounded-2xl border border-zinc-200/80 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-5">
+        <div className="space-y-1.5">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-amber-50 border border-amber-200/70 text-amber-700 text-xs font-bold w-fit">
+            <Megaphone size={14} className="text-amber-600" />
+            <span>نظام إدارة الحملات الترويجية والروابط المختصرة</span>
           </div>
-
-          <div className="flex items-center gap-3 shrink-0">
-            <button
-              onClick={handleOpenCreateModal}
-              className="inline-flex items-center justify-center gap-2 bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 text-black px-6 py-3.5 rounded-2xl font-black text-xs transition-all shadow-lg shadow-amber-500/20 cursor-pointer whitespace-nowrap active:scale-95"
-            >
-              <Plus size={18} />
-              <span>إنشاء حملة جديدة</span>
-            </button>
-          </div>
+          <h1 className="text-xl sm:text-2xl font-black tracking-tight text-zinc-900">
+            الحملات الإعلانية ومتابعة العائد
+          </h1>
+          <p className="text-xs text-zinc-500 max-w-2xl leading-relaxed">
+            أنشئ روابط قصيرة ذكية وموثوقة لمتجرك أو لمنتجاتك المحددة، تتبع نقرات وزيارات إعلاناتك على تيك توك وإنستجرام، واعرف بدقة الأوردرات ونسبة التحويل الناتجة عن كل حملة.
+          </p>
         </div>
+
+        <button
+          onClick={handleOpenCreateModal}
+          className="inline-flex items-center justify-center gap-2 bg-amber-500 hover:bg-amber-600 text-white px-5 py-3 rounded-xl font-bold text-xs transition-all shadow-md shadow-amber-500/20 cursor-pointer whitespace-nowrap active:scale-95 shrink-0"
+        >
+          <Plus size={16} />
+          <span>إنشاء حملة جديدة</span>
+        </button>
       </div>
 
-      {/* ── KPI Overview Grid ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+      {/* ── KPI Overview Grid (Clean White Mode) ── */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
         {/* Total Campaigns */}
-        <div className="bg-white dark:bg-zinc-900 p-4 sm:p-5 rounded-2xl border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-1">
-          <span className="text-[11px] font-bold text-zinc-400 block">إجمالي الحملات</span>
-          <div className="flex items-baseline gap-2">
-            <h3 className="text-2xl font-black text-zinc-900 dark:text-zinc-100">
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-zinc-200/80 shadow-sm space-y-1 hover:border-zinc-300 transition-colors">
+          <span className="text-[11px] font-bold text-zinc-500 block">إجمالي الحملات</span>
+          <div className="flex items-baseline gap-1.5">
+            <h3 className="text-2xl font-black text-zinc-900">
               {globalKpis.totalCount}
             </h3>
             <span className="text-xs text-zinc-500 font-bold">حملة</span>
@@ -421,9 +409,9 @@ export default function AdminCampaignsPage() {
         </div>
 
         {/* Active Campaigns */}
-        <div className="bg-white dark:bg-zinc-900 p-4 sm:p-5 rounded-2xl border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-1">
-          <span className="text-[11px] font-bold text-emerald-500 block">الحملات النشطة</span>
-          <div className="flex items-baseline gap-2">
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-zinc-200/80 shadow-sm space-y-1 hover:border-zinc-300 transition-colors">
+          <span className="text-[11px] font-bold text-emerald-600 block">الحملات النشطة</span>
+          <div className="flex items-baseline gap-1.5">
             <h3 className="text-2xl font-black text-emerald-600">
               {globalKpis.activeCount}
             </h3>
@@ -433,9 +421,9 @@ export default function AdminCampaignsPage() {
         </div>
 
         {/* Total Visits */}
-        <div className="bg-white dark:bg-zinc-900 p-4 sm:p-5 rounded-2xl border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-1">
-          <span className="text-[11px] font-bold text-blue-500 block">إجمالي الزيارات</span>
-          <div className="flex items-baseline gap-2">
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-zinc-200/80 shadow-sm space-y-1 hover:border-zinc-300 transition-colors">
+          <span className="text-[11px] font-bold text-blue-600 block">إجمالي الزيارات</span>
+          <div className="flex items-baseline gap-1.5">
             <h3 className="text-2xl font-black text-blue-600">
               {globalKpis.totalVisits}
             </h3>
@@ -445,9 +433,9 @@ export default function AdminCampaignsPage() {
         </div>
 
         {/* Reached Checkout */}
-        <div className="bg-white dark:bg-zinc-900 p-4 sm:p-5 rounded-2xl border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-1">
-          <span className="text-[11px] font-bold text-purple-500 block">وصلوا للشيك أوت</span>
-          <div className="flex items-baseline gap-2">
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-zinc-200/80 shadow-sm space-y-1 hover:border-zinc-300 transition-colors">
+          <span className="text-[11px] font-bold text-purple-600 block">وصلوا للشيك أوت</span>
+          <div className="flex items-baseline gap-1.5">
             <h3 className="text-2xl font-black text-purple-600">
               {globalKpis.totalReachedCheckout}
             </h3>
@@ -457,9 +445,9 @@ export default function AdminCampaignsPage() {
         </div>
 
         {/* Converted Orders */}
-        <div className="bg-white dark:bg-zinc-900 p-4 sm:p-5 rounded-2xl border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-1">
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-zinc-200/80 shadow-sm space-y-1 hover:border-zinc-300 transition-colors">
           <span className="text-[11px] font-bold text-emerald-600 block">الأوردرات المكتملة</span>
-          <div className="flex items-baseline gap-2">
+          <div className="flex items-baseline gap-1.5">
             <h3 className="text-2xl font-black text-emerald-600">
               {globalKpis.totalOrders}
             </h3>
@@ -469,9 +457,9 @@ export default function AdminCampaignsPage() {
         </div>
 
         {/* Avg Conv Rate */}
-        <div className="bg-white dark:bg-zinc-900 p-4 sm:p-5 rounded-2xl border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-1">
-          <span className="text-[11px] font-bold text-amber-500 block">متوسط التحويل</span>
-          <div className="flex items-baseline gap-2">
+        <div className="bg-white p-4 sm:p-5 rounded-2xl border border-zinc-200/80 shadow-sm space-y-1 hover:border-zinc-300 transition-colors">
+          <span className="text-[11px] font-bold text-amber-600 block">متوسط التحويل</span>
+          <div className="flex items-baseline gap-1.5">
             <h3 className="text-2xl font-black text-amber-600">
               {globalKpis.avgConv}%
             </h3>
@@ -481,8 +469,8 @@ export default function AdminCampaignsPage() {
         </div>
       </div>
 
-      {/* ── Filters & Search Bar ── */}
-      <div className="bg-white dark:bg-zinc-900 p-4 rounded-2xl border border-zinc-100 dark:border-zinc-800 shadow-sm space-y-3">
+      {/* ── Filters & Search Bar (Clean White Mode) ── */}
+      <div className="bg-white p-4 rounded-2xl border border-zinc-200/80 shadow-sm">
         <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
           {/* Search Box */}
           <div className="relative flex-1">
@@ -495,39 +483,36 @@ export default function AdminCampaignsPage() {
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="ابحث باسم الحملة، الكود القصير، اسم المنتج، أو المنصة..."
-              className="w-full pl-4 pr-10 py-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-amber-500 transition-colors"
+              className="w-full pl-4 pr-10 py-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-xs text-zinc-900 focus:bg-white focus:border-amber-500 focus:outline-none transition-colors placeholder:text-zinc-400"
             />
           </div>
 
-          {/* Filters */}
+          {/* Filter Selects */}
           <div className="flex flex-wrap items-center gap-2">
-            {/* Status Filter */}
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="px-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-bold text-zinc-700 dark:text-zinc-300 focus:outline-none cursor-pointer"
+              className="px-3 py-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-xs font-bold text-zinc-700 hover:bg-zinc-100 focus:outline-none cursor-pointer"
             >
               <option value="all">جميع الحالات</option>
               <option value="active">نشطة فقط</option>
               <option value="paused">متوقفة فقط</option>
             </select>
 
-            {/* Target Filter */}
             <select
               value={targetFilter}
               onChange={(e) => setTargetFilter(e.target.value as any)}
-              className="px-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-bold text-zinc-700 dark:text-zinc-300 focus:outline-none cursor-pointer"
+              className="px-3 py-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-xs font-bold text-zinc-700 hover:bg-zinc-100 focus:outline-none cursor-pointer"
             >
               <option value="all">جميع الوجهات</option>
               <option value="product">منتج محدد</option>
               <option value="website">المتجر ككل</option>
             </select>
 
-            {/* Platform Filter */}
             <select
               value={platformFilter}
               onChange={(e) => setPlatformFilter(e.target.value)}
-              className="px-3 py-2 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-xs font-bold text-zinc-700 dark:text-zinc-300 focus:outline-none cursor-pointer"
+              className="px-3 py-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-xs font-bold text-zinc-700 hover:bg-zinc-100 focus:outline-none cursor-pointer"
             >
               <option value="all">جميع المنصات</option>
               {PLATFORMS.map((p) => (
@@ -540,11 +525,11 @@ export default function AdminCampaignsPage() {
         </div>
       </div>
 
-      {/* ── Campaigns Table ── */}
-      <div className="bg-white dark:bg-zinc-900 rounded-2xl border border-zinc-100 dark:border-zinc-800 shadow-sm overflow-hidden">
-        <div className="p-5 border-b border-zinc-100 dark:border-zinc-800 flex items-center justify-between">
+      {/* ── Campaigns Table (Clean White Mode) ── */}
+      <div className="bg-white rounded-2xl border border-zinc-200/80 shadow-sm overflow-hidden">
+        <div className="p-5 border-b border-zinc-100 flex items-center justify-between">
           <div>
-            <h2 className="text-base font-black text-zinc-900 dark:text-zinc-100">
+            <h2 className="text-sm sm:text-base font-black text-zinc-900">
               قائمة الحملات الإعلانية ({filteredCampaigns.length})
             </h2>
             <p className="text-xs text-zinc-500 mt-0.5">
@@ -555,10 +540,10 @@ export default function AdminCampaignsPage() {
 
         {filteredCampaigns.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
-            <div className="w-16 h-16 rounded-3xl bg-amber-50 dark:bg-amber-950/40 text-amber-500 flex items-center justify-center mb-4">
-              <Megaphone size={28} />
+            <div className="w-16 h-16 rounded-2xl bg-amber-50 text-amber-500 flex items-center justify-center mb-3.5 border border-amber-200/60">
+              <Megaphone size={26} />
             </div>
-            <h3 className="text-sm font-black text-zinc-900 dark:text-zinc-100">
+            <h3 className="text-sm font-black text-zinc-900">
               لا توجد حملات إعلانية مطابقة
             </h3>
             <p className="text-xs text-zinc-400 mt-1 max-w-sm">
@@ -566,7 +551,7 @@ export default function AdminCampaignsPage() {
             </p>
             <button
               onClick={handleOpenCreateModal}
-              className="mt-4 px-4 py-2 bg-zinc-900 text-white dark:bg-white dark:text-black rounded-xl text-xs font-bold cursor-pointer"
+              className="mt-4 px-4 py-2 bg-zinc-900 text-white hover:bg-zinc-800 rounded-xl text-xs font-bold cursor-pointer transition-colors"
             >
               إنشاء أول حملة الآن
             </button>
@@ -574,20 +559,20 @@ export default function AdminCampaignsPage() {
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
-              <thead className="bg-zinc-50 dark:bg-zinc-950 text-zinc-500 font-bold border-b border-zinc-100 dark:border-zinc-800">
+              <thead className="bg-zinc-50 text-zinc-600 font-bold border-b border-zinc-200/80">
                 <tr>
-                  <th className="py-3 px-4">اسم الحملة والمنصة</th>
-                  <th className="py-3 px-4">الوجهة المستهدفة</th>
-                  <th className="py-3 px-4">الرابط القصير الموثوق</th>
-                  <th className="py-3 px-4">الحالة</th>
-                  <th className="py-3 px-4">الزيارات الفعلية</th>
-                  <th className="py-3 px-4">الشيك أوت</th>
-                  <th className="py-3 px-4">المبيعات</th>
-                  <th className="py-3 px-4">نسبة التحويل</th>
-                  <th className="py-3 px-4 text-center">الإجراءات</th>
+                  <th className="py-3.5 px-4">اسم الحملة والمنصة</th>
+                  <th className="py-3.5 px-4">الوجهة المستهدفة</th>
+                  <th className="py-3.5 px-4">الرابط القصير الموثوق</th>
+                  <th className="py-3.5 px-4">الحالة</th>
+                  <th className="py-3.5 px-4">الزيارات الفعلية</th>
+                  <th className="py-3.5 px-4">الشيك أوت</th>
+                  <th className="py-3.5 px-4">المبيعات</th>
+                  <th className="py-3.5 px-4">نسبة التحويل</th>
+                  <th className="py-3.5 px-4 text-center">الإجراءات</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800 text-zinc-800 dark:text-zinc-200">
+              <tbody className="divide-y divide-zinc-100 text-zinc-800">
                 {filteredCampaigns.map((camp) => {
                   const metrics = campaignMetricsMap[camp.id] || {
                     totalVisits: 0,
@@ -604,20 +589,20 @@ export default function AdminCampaignsPage() {
                   return (
                     <tr
                       key={camp.id}
-                      className="hover:bg-zinc-50/70 dark:hover:bg-zinc-800/40 transition-colors"
+                      className="hover:bg-zinc-50/80 transition-colors"
                     >
                       {/* Campaign Name & Platform */}
                       <td className="py-4 px-4">
                         <div className="flex flex-col gap-1">
                           <Link
                             href={`/admin/campaigns/${camp.id}`}
-                            className="font-bold text-zinc-900 dark:text-zinc-100 text-sm hover:text-amber-600 transition-colors flex items-center gap-1.5"
+                            className="font-bold text-zinc-900 text-sm hover:text-amber-600 transition-colors flex items-center gap-1.5"
                           >
                             <span>{camp.name}</span>
                             <ArrowRight size={13} className="text-zinc-400 rotate-180" />
                           </Link>
                           <div className="flex items-center gap-1.5">
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300 border border-amber-200/60 dark:border-amber-800/60">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-bold bg-amber-50 text-amber-700 border border-amber-200/60">
                               {camp.platform}
                             </span>
                             <span className="text-[10px] text-zinc-400 font-mono">
@@ -631,7 +616,7 @@ export default function AdminCampaignsPage() {
                       <td className="py-4 px-4">
                         {camp.targetType === "product" ? (
                           <div className="flex items-center gap-2.5">
-                            <div className="w-9 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-800 overflow-hidden relative shrink-0 border border-zinc-200 dark:border-zinc-700">
+                            <div className="w-9 h-9 rounded-lg bg-zinc-100 overflow-hidden relative shrink-0 border border-zinc-200">
                               <Image
                                 src={camp.targetProductImage || "/placeholder.jpg"}
                                 alt={camp.targetProductName || "منتج"}
@@ -640,7 +625,7 @@ export default function AdminCampaignsPage() {
                               />
                             </div>
                             <div className="flex flex-col max-w-[160px]">
-                              <span className="font-bold text-zinc-900 dark:text-zinc-100 truncate text-[11px]">
+                              <span className="font-bold text-zinc-900 truncate text-[11px]">
                                 {camp.targetProductName || "منتج المتجر"}
                               </span>
                               <span className="text-[10px] text-emerald-600 font-semibold">
@@ -649,8 +634,8 @@ export default function AdminCampaignsPage() {
                             </div>
                           </div>
                         ) : (
-                          <div className="flex items-center gap-2 text-zinc-700 dark:text-zinc-300 font-bold text-xs">
-                            <div className="w-8 h-8 rounded-lg bg-blue-50 dark:bg-blue-950/60 text-blue-600 flex items-center justify-center shrink-0">
+                          <div className="flex items-center gap-2 text-zinc-700 font-bold text-xs">
+                            <div className="w-8 h-8 rounded-lg bg-blue-50 text-blue-600 flex items-center justify-center shrink-0 border border-blue-200/60">
                               <Globe size={16} />
                             </div>
                             <div className="flex flex-col">
@@ -666,14 +651,14 @@ export default function AdminCampaignsPage() {
                       {/* Short Link */}
                       <td className="py-4 px-4">
                         <div className="flex items-center gap-1.5">
-                          <span className="font-mono text-xs font-bold text-zinc-800 dark:text-zinc-200 bg-zinc-100 dark:bg-zinc-800 px-2.5 py-1 rounded-lg border border-zinc-200 dark:border-zinc-700 select-all dir-ltr">
+                          <span className="font-mono text-xs font-bold text-zinc-800 bg-zinc-100 px-2.5 py-1 rounded-lg border border-zinc-200 select-all dir-ltr">
                             /c/{camp.slug}
                           </span>
                           <button
                             type="button"
                             onClick={() => handleCopyShortLink(camp.slug)}
                             title="نسخ الرابط القصير"
-                            className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-900 dark:hover:text-white transition-colors cursor-pointer"
+                            className="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-zinc-900 transition-colors cursor-pointer"
                           >
                             {isCopied ? (
                               <Check size={14} className="text-emerald-500" />
@@ -686,7 +671,7 @@ export default function AdminCampaignsPage() {
                             target="_blank"
                             rel="noopener noreferrer"
                             title="تجربة الرابط"
-                            className="p-1.5 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-blue-500 transition-colors cursor-pointer"
+                            className="p-1.5 rounded-lg hover:bg-zinc-100 text-zinc-400 hover:text-blue-500 transition-colors cursor-pointer"
                           >
                             <ExternalLink size={14} />
                           </a>
@@ -700,14 +685,14 @@ export default function AdminCampaignsPage() {
                           onClick={() => handleToggleStatus(camp)}
                           className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[10px] font-bold transition-all cursor-pointer ${
                             camp.status === "active"
-                              ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
-                              : "bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                              : "bg-amber-50 text-amber-700 border border-amber-200"
                           }`}
                         >
                           <span
                             className={`w-1.5 h-1.5 rounded-full ${
                               camp.status === "active"
-                                ? "bg-emerald-500 animate-pulse"
+                                ? "bg-emerald-500"
                                 : "bg-amber-500"
                             }`}
                           />
@@ -716,7 +701,7 @@ export default function AdminCampaignsPage() {
                       </td>
 
                       {/* Visits */}
-                      <td className="py-4 px-4 font-black text-zinc-900 dark:text-zinc-100 text-sm">
+                      <td className="py-4 px-4 font-black text-zinc-900 text-sm">
                         {metrics.totalVisits}{" "}
                         <span className="text-[10px] font-normal text-zinc-400">زيارة</span>
                       </td>
@@ -738,7 +723,7 @@ export default function AdminCampaignsPage() {
                         <span
                           className={`px-2 py-0.5 rounded-lg text-xs font-black ${
                             convRate > 0
-                              ? "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400"
+                              ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                               : "text-zinc-400"
                           }`}
                         >
@@ -751,7 +736,7 @@ export default function AdminCampaignsPage() {
                         <div className="flex items-center justify-center gap-1.5">
                           <Link
                             href={`/admin/campaigns/${camp.id}`}
-                            className="p-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 transition-colors"
+                            className="p-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition-colors"
                             title="عرض الإحصائيات الكاملة"
                           >
                             <BarChart3 size={15} />
@@ -759,7 +744,7 @@ export default function AdminCampaignsPage() {
                           <button
                             type="button"
                             onClick={() => handleOpenEditModal(camp)}
-                            className="p-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-800 dark:hover:bg-zinc-700 text-zinc-700 dark:text-zinc-200 transition-colors cursor-pointer"
+                            className="p-2 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-zinc-700 transition-colors cursor-pointer"
                             title="تعديل الإعدادات"
                           >
                             <Edit3 size={15} />
@@ -767,7 +752,7 @@ export default function AdminCampaignsPage() {
                           <button
                             type="button"
                             onClick={() => handleDelete(camp)}
-                            className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/60 text-rose-600 transition-colors cursor-pointer"
+                            className="p-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-600 border border-rose-100 transition-colors cursor-pointer"
                             title="حذف الحملة"
                           >
                             <Trash2 size={15} />
@@ -783,24 +768,24 @@ export default function AdminCampaignsPage() {
         )}
       </div>
 
-      {/* ── CREATE / EDIT CAMPAIGN MODAL ── */}
+      {/* ── CREATE / EDIT CAMPAIGN MODAL (Clean White Mode) ── */}
       <AnimatePresence>
         {modalOpen && (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm overflow-y-auto">
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40 backdrop-blur-sm overflow-y-auto">
             <motion.div
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="relative w-full max-w-lg bg-white dark:bg-zinc-900 rounded-3xl border border-zinc-200 dark:border-zinc-800 shadow-2xl p-6 sm:p-7 overflow-hidden my-8"
+              className="relative w-full max-w-lg bg-white rounded-3xl border border-zinc-200 shadow-2xl p-6 sm:p-7 overflow-hidden my-8 text-zinc-900"
             >
               {/* Header */}
-              <div className="flex items-center justify-between pb-4 border-b border-zinc-100 dark:border-zinc-800">
+              <div className="flex items-center justify-between pb-4 border-b border-zinc-100">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-10 h-10 rounded-2xl bg-amber-500 text-black flex items-center justify-center font-bold">
-                    <Megaphone size={20} />
+                  <div className="w-10 h-10 rounded-2xl bg-amber-500 text-white flex items-center justify-center font-bold">
+                    <Megaphone size={18} />
                   </div>
                   <div>
-                    <h3 className="text-base font-black text-zinc-900 dark:text-zinc-100">
+                    <h3 className="text-base font-black text-zinc-900">
                       {editingCampaign ? "تعديل إعدادات الحملة" : "إنشاء حملة إعلانية جديدة"}
                     </h3>
                     <p className="text-[11px] text-zinc-500">
@@ -811,7 +796,7 @@ export default function AdminCampaignsPage() {
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                  className="w-8 h-8 rounded-full flex items-center justify-center text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 transition-colors cursor-pointer"
                 >
                   <X size={18} />
                 </button>
@@ -821,7 +806,7 @@ export default function AdminCampaignsPage() {
               <form onSubmit={handleSaveCampaign} className="mt-5 space-y-4 text-xs">
                 {/* 1. Campaign Name */}
                 <div>
-                  <label className="font-bold text-zinc-800 dark:text-zinc-200 block mb-1">
+                  <label className="font-bold text-zinc-800 block mb-1">
                     1. اسم الحملة الإعلانية: <span className="text-rose-500">*</span>
                   </label>
                   <input
@@ -830,13 +815,13 @@ export default function AdminCampaignsPage() {
                     value={formName}
                     onChange={(e) => handleNameChange(e.target.value)}
                     placeholder="مثال: عروض تيشيرت الصيف - تيك توك"
-                    className="w-full p-3 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100 focus:outline-none focus:border-amber-500 text-xs font-semibold"
+                    className="w-full p-3 bg-zinc-50 border border-zinc-200 rounded-xl text-zinc-900 focus:bg-white focus:outline-none focus:border-amber-500 text-xs font-semibold placeholder:text-zinc-400"
                   />
                 </div>
 
                 {/* 2. Target Type */}
                 <div>
-                  <label className="font-bold text-zinc-800 dark:text-zinc-200 block mb-1.5">
+                  <label className="font-bold text-zinc-800 block mb-1.5">
                     2. وجهة الإعلان (أين يذهب العميل عند النقر؟):
                   </label>
                   <div className="grid grid-cols-2 gap-3">
@@ -845,14 +830,14 @@ export default function AdminCampaignsPage() {
                       onClick={() => setFormTargetType("product")}
                       className={`p-3 rounded-xl border flex items-center gap-2.5 transition-all text-right cursor-pointer ${
                         formTargetType === "product"
-                          ? "border-amber-500 bg-amber-50/50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 font-bold"
-                          : "border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400"
+                          ? "border-amber-500 bg-amber-50 text-amber-900 font-bold"
+                          : "border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100"
                       }`}
                     >
                       <Package size={18} className="text-amber-500 shrink-0" />
                       <div>
-                        <span className="block text-xs">منتج محدد</span>
-                        <span className="block text-[10px] opacity-70">يفتح صفحة المنتج مباشرة</span>
+                        <span className="block text-xs font-bold">منتج محدد</span>
+                        <span className="block text-[10px] text-zinc-500">يفتح صفحة المنتج مباشرة</span>
                       </div>
                     </button>
 
@@ -861,14 +846,14 @@ export default function AdminCampaignsPage() {
                       onClick={() => setFormTargetType("website")}
                       className={`p-3 rounded-xl border flex items-center gap-2.5 transition-all text-right cursor-pointer ${
                         formTargetType === "website"
-                          ? "border-amber-500 bg-amber-50/50 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200 font-bold"
-                          : "border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-950 text-zinc-600 dark:text-zinc-400"
+                          ? "border-amber-500 bg-amber-50 text-amber-900 font-bold"
+                          : "border-zinc-200 bg-zinc-50 text-zinc-600 hover:bg-zinc-100"
                       }`}
                     >
                       <Globe size={18} className="text-blue-500 shrink-0" />
                       <div>
-                        <span className="block text-xs">المتجر ككل</span>
-                        <span className="block text-[10px] opacity-70">يفتح الصفحة الرئيسية</span>
+                        <span className="block text-xs font-bold">المتجر ككل</span>
+                        <span className="block text-[10px] text-zinc-500">يفتح الصفحة الرئيسية</span>
                       </div>
                     </button>
                   </div>
@@ -877,13 +862,13 @@ export default function AdminCampaignsPage() {
                 {/* Product Select (if product target) */}
                 {formTargetType === "product" && (
                   <div>
-                    <label className="font-bold text-zinc-800 dark:text-zinc-200 block mb-1">
+                    <label className="font-bold text-zinc-800 block mb-1">
                       اختر المنتج المستهدف:
                     </label>
                     <select
                       value={formProductId}
                       onChange={(e) => setFormProductId(e.target.value)}
-                      className="w-full p-3 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100 text-xs font-semibold focus:outline-none focus:border-amber-500 cursor-pointer"
+                      className="w-full p-3 bg-zinc-50 border border-zinc-200 rounded-xl text-zinc-900 text-xs font-semibold focus:bg-white focus:outline-none focus:border-amber-500 cursor-pointer"
                     >
                       {products.map((p) => (
                         <option key={p.id} value={p.id}>
@@ -897,13 +882,13 @@ export default function AdminCampaignsPage() {
                 {/* 3. Short Slug */}
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="font-bold text-zinc-800 dark:text-zinc-200">
+                    <label className="font-bold text-zinc-800">
                       3. الكود القصير للرابط (Short Slug): <span className="text-rose-500">*</span>
                     </label>
                     <span className="text-[10px] text-zinc-400">حروف إنجليزية وأرقام فقط</span>
                   </div>
-                  <div className="flex items-center gap-1.5 dir-ltr bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl px-3 py-2">
-                    <span className="text-zinc-400 font-mono text-xs font-bold shrink-0">
+                  <div className="flex items-center gap-1.5 dir-ltr bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2">
+                    <span className="text-zinc-500 font-mono text-xs font-bold shrink-0">
                       {origin.replace(/^https?:\/\//, "")}/c/
                     </span>
                     <input
@@ -918,10 +903,10 @@ export default function AdminCampaignsPage() {
                         )
                       }
                       placeholder="summer-deal"
-                      className="flex-1 bg-transparent text-zinc-900 dark:text-zinc-100 font-mono font-bold text-xs focus:outline-none"
+                      className="flex-1 bg-transparent text-zinc-900 font-mono font-bold text-xs focus:outline-none"
                     />
                   </div>
-                  <p className="text-[10px] text-emerald-600 dark:text-emerald-400 mt-1 font-semibold">
+                  <p className="text-[10px] text-emerald-600 mt-1 font-semibold">
                     💡 رابط قصير وأنيق لا يخيف الزبون ويضمن تحويلات أعلى بنسبة 40%
                   </p>
                 </div>
@@ -929,13 +914,13 @@ export default function AdminCampaignsPage() {
                 {/* 4. Platform & Medium */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="font-bold text-zinc-800 dark:text-zinc-200 block mb-1">
+                    <label className="font-bold text-zinc-800 block mb-1">
                       المنصة الإعلانية:
                     </label>
                     <select
                       value={formPlatform}
                       onChange={(e) => setFormPlatform(e.target.value)}
-                      className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100 text-xs font-semibold focus:outline-none cursor-pointer"
+                      className="w-full p-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-zinc-900 text-xs font-semibold focus:bg-white focus:outline-none cursor-pointer"
                     >
                       {PLATFORMS.map((p) => (
                         <option key={p} value={p}>
@@ -946,13 +931,13 @@ export default function AdminCampaignsPage() {
                   </div>
 
                   <div>
-                    <label className="font-bold text-zinc-800 dark:text-zinc-200 block mb-1">
+                    <label className="font-bold text-zinc-800 block mb-1">
                       نوع الإعلان:
                     </label>
                     <select
                       value={formMedium}
                       onChange={(e) => setFormMedium(e.target.value)}
-                      className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100 text-xs font-semibold focus:outline-none cursor-pointer"
+                      className="w-full p-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-zinc-900 text-xs font-semibold focus:bg-white focus:outline-none cursor-pointer"
                     >
                       {MEDIUMS.map((m) => (
                         <option key={m.id} value={m.id}>
@@ -966,7 +951,7 @@ export default function AdminCampaignsPage() {
                 {/* 5. Budget & Status */}
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <label className="font-bold text-zinc-800 dark:text-zinc-200 block mb-1">
+                    <label className="font-bold text-zinc-800 block mb-1">
                       ميزانية الإعلان (ج.م - اختياري):
                     </label>
                     <input
@@ -975,18 +960,18 @@ export default function AdminCampaignsPage() {
                       value={formBudget}
                       onChange={(e) => setFormBudget(e.target.value)}
                       placeholder="مثال: 500"
-                      className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100 text-xs focus:outline-none"
+                      className="w-full p-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-zinc-900 text-xs focus:bg-white focus:outline-none placeholder:text-zinc-400"
                     />
                   </div>
 
                   <div>
-                    <label className="font-bold text-zinc-800 dark:text-zinc-200 block mb-1">
+                    <label className="font-bold text-zinc-800 block mb-1">
                       حالة الحملة:
                     </label>
                     <select
                       value={formStatus}
                       onChange={(e) => setFormStatus(e.target.value as any)}
-                      className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100 text-xs font-bold focus:outline-none cursor-pointer"
+                      className="w-full p-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-zinc-900 text-xs font-bold focus:bg-white focus:outline-none cursor-pointer"
                     >
                       <option value="active">نشطة (تستقبل زيارات)</option>
                       <option value="paused">متوقفة مؤقتاً</option>
@@ -996,31 +981,31 @@ export default function AdminCampaignsPage() {
 
                 {/* 6. Notes */}
                 <div>
-                  <label className="font-bold text-zinc-800 dark:text-zinc-200 block mb-1">
+                  <label className="font-bold text-zinc-800 block mb-1">
                     ملاحظات أو تفاصيل الاستهداف (اختياري):
                   </label>
                   <textarea
                     rows={2}
                     value={formNotes}
                     onChange={(e) => setFormNotes(e.target.value)}
-                    placeholder="ملاحظات عن الجمهور المستهدف، تاريخ بدء الإعلان، أو أي تفاصيل تفيدك..."
-                    className="w-full p-2.5 bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-800 rounded-xl text-zinc-900 dark:text-zinc-100 text-xs focus:outline-none"
+                    placeholder="ملاحظات عن الجمهور المستهدف، تاريخ بدء الإعلان..."
+                    className="w-full p-2.5 bg-zinc-50 border border-zinc-200 rounded-xl text-zinc-900 text-xs focus:bg-white focus:outline-none placeholder:text-zinc-400"
                   />
                 </div>
 
                 {/* Footer Buttons */}
-                <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-100 dark:border-zinc-800">
+                <div className="flex items-center justify-end gap-3 pt-4 border-t border-zinc-100">
                   <button
                     type="button"
                     onClick={() => setModalOpen(false)}
-                    className="px-4 py-2.5 rounded-xl border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 font-bold hover:bg-zinc-100 dark:hover:bg-zinc-800 transition-colors cursor-pointer"
+                    className="px-4 py-2.5 rounded-xl border border-zinc-200 text-zinc-700 font-bold hover:bg-zinc-100 transition-colors cursor-pointer"
                   >
                     إلغاء
                   </button>
                   <button
                     type="submit"
                     disabled={isSubmitting}
-                    className="px-6 py-2.5 bg-amber-500 hover:bg-amber-600 text-black font-black rounded-xl transition-all shadow-md shadow-amber-500/20 cursor-pointer disabled:opacity-50 flex items-center gap-2"
+                    className="px-6 py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-bold rounded-xl transition-all shadow-md shadow-amber-500/20 cursor-pointer disabled:opacity-50 flex items-center gap-2"
                   >
                     {isSubmitting && <Spinner size="sm" />}
                     <span>{editingCampaign ? "حفظ التعديلات" : "إنشاء الحملة وتوليد الرابط"}</span>
