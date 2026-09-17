@@ -144,7 +144,7 @@ export default function AdminDashboardPage() {
       {/* Analytics & Campaigns Fast Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Link
-          href="/admin/analytics"
+          href="/admin/campaigns"
           className="flex items-center justify-between p-4 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200/80 rounded-2xl hover:border-amber-400 transition-all group"
         >
           <div className="flex items-center gap-3">
@@ -152,11 +152,11 @@ export default function AdminDashboardPage() {
               <Megaphone size={18} />
             </div>
             <div>
-              <span className="text-xs font-bold text-amber-900 block">رادار الحملات الإعلانية</span>
+              <span className="text-xs font-bold text-amber-900 block">منظومة الحملات الإعلانية</span>
               <span className="text-[11px] text-amber-700 font-medium">
                 {campaignsCount > 0
                   ? `${campaignsCount} حملة إعلانية نشطة تسجل نقرات على المنتجات`
-                  : "توليد روابط الحملات ومتابعة مبيعات الإعلانات"}
+                  : "إدارة الحملات والروابط المختصرة ومتابعة المبيعات"}
               </span>
             </div>
           </div>

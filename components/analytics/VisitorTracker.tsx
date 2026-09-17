@@ -131,6 +131,7 @@ function computeCurrentStage(pathname: string, search: string): {
 }
 
 function extractAndStoreCampaign(search: string): {
+  campaignId?: string;
   campaignName?: string;
   campaignSource?: string;
   campaignMedium?: string;
@@ -142,12 +143,17 @@ function extractAndStoreCampaign(search: string): {
 
   try {
     const params = new URLSearchParams(search || "");
+    const urlCampId = params.get("camp_id") || params.get("c_id") || params.get("cid");
     const urlCampaign = params.get("utm_campaign") || params.get("campaign");
     const urlSource = params.get("utm_source") || params.get("source");
     const urlMedium = params.get("utm_medium") || params.get("medium");
     const urlProdId = params.get("id") || params.get("slug") || "";
 
     // If new campaign in URL, store it in sessionStorage
+    if (urlCampId) {
+      sessionStorage.setItem("nxt_campaign_id", urlCampId);
+      sessionStorage.setItem("nxt_is_campaign", "1");
+    }
     if (urlCampaign) {
       sessionStorage.setItem("nxt_campaign_name", urlCampaign);
       if (urlSource) sessionStorage.setItem("nxt_campaign_source", urlSource);
@@ -156,14 +162,18 @@ function extractAndStoreCampaign(search: string): {
       sessionStorage.setItem("nxt_is_campaign", "1");
     }
 
+    const savedCampId = sessionStorage.getItem("nxt_campaign_id") || undefined;
     const savedCampaign = sessionStorage.getItem("nxt_campaign_name") || undefined;
     const savedSource = sessionStorage.getItem("nxt_campaign_source") || undefined;
     const savedMedium = sessionStorage.getItem("nxt_campaign_medium") || undefined;
     const savedProdId = sessionStorage.getItem("nxt_campaign_product_id") || undefined;
     const savedProdName = sessionStorage.getItem("nxt_campaign_product_name") || undefined;
-    const isCampaign = Boolean(savedCampaign || sessionStorage.getItem("nxt_is_campaign") === "1");
+    const isCampaign = Boolean(
+      savedCampId || savedCampaign || sessionStorage.getItem("nxt_is_campaign") === "1"
+    );
 
     return {
+      campaignId: savedCampId,
       campaignName: savedCampaign,
       campaignSource: savedSource,
       campaignMedium: savedMedium,
@@ -288,6 +298,7 @@ export function VisitorTracker() {
           maxStageRank: maxStageInfo.maxStageRank,
           maxStageProductName: maxStageInfo.maxStageProductName,
 
+          campaignId: campaignData.campaignId,
           campaignName: campaignData.campaignName,
           campaignSource: campaignData.campaignSource,
           campaignMedium: campaignData.campaignMedium,

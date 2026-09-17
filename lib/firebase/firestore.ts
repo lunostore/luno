@@ -903,6 +903,7 @@ export interface VisitorSession {
   visitorId: string;
   createdAt: any;
   lastActive: any;
+  updatedAtMs?: number;
   dateKey: string;
   currentPage: string;
   device: "Mobile" | "Desktop" | "Tablet";
@@ -917,6 +918,7 @@ export interface VisitorSession {
   maxStageProductName?: string;
 
   // ─── تتبع الحملات الإعلانية (Ad Campaign Tracking) ─────────────
+  campaignId?: string;
   campaignName?: string;
   campaignSource?: string;
   campaignMedium?: string;
@@ -927,6 +929,7 @@ export interface VisitorSession {
 
 export interface CampaignMetric {
   campaignKey: string;
+  campaignId?: string;
   campaignName: string;
   campaignSource: string;
   campaignProductId?: string;
@@ -972,6 +975,7 @@ export async function trackVisitorSession(data: {
   maxStagePath?: string;
   maxStageRank?: number;
   maxStageProductName?: string;
+  campaignId?: string;
   campaignName?: string;
   campaignSource?: string;
   campaignMedium?: string;
@@ -1013,8 +1017,9 @@ export async function trackVisitorSession(data: {
     }
 
     // ── Update Ad Campaign Attribution ──
-    if (data.isFromCampaign || data.campaignName) {
+    if (data.isFromCampaign || data.campaignName || data.campaignId) {
       sessionPayload.isFromCampaign = true;
+      if (data.campaignId) sessionPayload.campaignId = data.campaignId;
       if (data.campaignName) sessionPayload.campaignName = data.campaignName;
       if (data.campaignSource) sessionPayload.campaignSource = data.campaignSource;
       if (data.campaignMedium) sessionPayload.campaignMedium = data.campaignMedium;
@@ -1073,6 +1078,20 @@ export function subscribeToVisitorSessions(
         return Date.now();
       };
 
+      const isSessionLive = (t: any, fallbackMs?: number): boolean => {
+        const ms = getMs(t, fallbackMs);
+        return nowMs - ms <= liveWindowMs && ms > 0;
+      };
+
+      const isSessionToday = (t: any, dateKey?: string, fallbackMs?: number): boolean => {
+        if (dateKey === todayStr) return true;
+        const ms = getMs(t, fallbackMs);
+        if (ms > 0) {
+          return new Date(ms).toISOString().slice(0, 10) === todayStr;
+        }
+        return false;
+      };
+
       const sessions: VisitorSession[] = snapshot.docs.map((docSnap) => {
         const data = docSnap.data();
         const curPage = data.currentPage || "/";
@@ -1110,6 +1129,7 @@ export function subscribeToVisitorSessions(
           visitorId: data.visitorId || "Unknown",
           createdAt: data.createdAt,
           lastActive: data.lastActive,
+          updatedAtMs: data.updatedAtMs || 0,
           dateKey: data.dateKey || todayStr,
           currentPage: curPage,
           device: data.device || "Desktop",
@@ -1122,12 +1142,13 @@ export function subscribeToVisitorSessions(
           maxStageRank,
           maxStageProductName: data.maxStageProductName || undefined,
 
+          campaignId: data.campaignId || undefined,
           campaignName: data.campaignName || undefined,
           campaignSource: data.campaignSource || undefined,
           campaignMedium: data.campaignMedium || undefined,
           campaignProductId: data.campaignProductId || undefined,
           campaignProductName: data.campaignProductName || undefined,
-          isFromCampaign: Boolean(data.isFromCampaign || data.campaignName),
+          isFromCampaign: Boolean(data.isFromCampaign || data.campaignName || data.campaignId),
         };
       });
 
@@ -1159,6 +1180,7 @@ export function subscribeToVisitorSessions(
         string,
         {
           campaignKey: string;
+          campaignId?: string;
           campaignName: string;
           campaignSource: string;
           campaignProductId?: string;
@@ -1176,17 +1198,11 @@ export function subscribeToVisitorSessions(
 
       sessions.forEach((s) => {
         const docData = snapshot.docs.find((d) => d.id === s.id)?.data();
-        const lastActiveMs = getMs(s.lastActive, docData?.updatedAtMs);
+        const isActive = isSessionLive(s.lastActive, docData?.updatedAtMs);
+        if (isActive) liveCount++;
 
-        // Live status check (within last 5 mins)
-        if (nowMs - lastActiveMs <= liveWindowMs && lastActiveMs > 0) {
-          liveCount++;
-        }
-
-        // Today's visitor check
-        if (s.dateKey === todayStr) {
-          todayCount++;
-        }
+        const isToday = isSessionToday(s.lastActive, s.dateKey, docData?.updatedAtMs);
+        if (isToday) todayCount++;
 
         totalPageViews += s.pageViews || 1;
 
@@ -1197,22 +1213,21 @@ export function subscribeToVisitorSessions(
         else deviceCount.desktop++;
 
         // Browser breakdown
-        const bName = s.browser || "أخرى";
-        browserCount[bName] = (browserCount[bName] || 0) + 1;
+        const b = s.browser || "أخرى";
+        browserCount[b] = (browserCount[b] || 0) + 1;
 
         // Top pages
         const path = s.currentPage || "/";
         pageCountMap[path] = (pageCountMap[path] || 0) + 1;
 
         // Daily trend
-        if (dailyCountMap[s.dateKey] !== undefined) {
-          dailyCountMap[s.dateKey]++;
-        } else {
-          dailyCountMap[s.dateKey] = 1;
+        const dateKey = s.dateKey || (s.lastActive ? new Date(getMs(s.lastActive)).toISOString().slice(0, 10) : "");
+        if (dateKey) {
+          dailyCountMap[dateKey] = (dailyCountMap[dateKey] || 0) + 1;
         }
 
-        // Funnel & Checkout Abandonment
-        if (s.maxStageRank >= 4) {
+        // Funnel & Checkout Telemetry
+        if (s.maxStageRank >= 4 || s.maxStage === "checkout") {
           totalReachedCheckout++;
         }
         if (s.maxStageRank >= 5 || s.maxStage === "order_success") {
@@ -1220,12 +1235,13 @@ export function subscribeToVisitorSessions(
         }
 
         // Campaign tracking aggregation
-        if (s.isFromCampaign && s.campaignName) {
-          const cKey = `${s.campaignName}___${s.campaignSource || "other"}`;
+        if (s.isFromCampaign && (s.campaignName || s.campaignId)) {
+          const cKey = s.campaignId ? s.campaignId : `${s.campaignName}___${s.campaignSource || "other"}`;
           if (!campaignMap[cKey]) {
             campaignMap[cKey] = {
               campaignKey: cKey,
-              campaignName: s.campaignName,
+              campaignId: s.campaignId,
+              campaignName: s.campaignName || "حملة إعلانية",
               campaignSource: s.campaignSource || "غير محدد",
               campaignProductId: s.campaignProductId,
               campaignProductName: s.campaignProductName,
@@ -1273,6 +1289,7 @@ export function subscribeToVisitorSessions(
         const convRate = Math.round((c.convertedOrdersCount / unique) * 100);
         return {
           campaignKey: c.campaignKey,
+          campaignId: c.campaignId,
           campaignName: c.campaignName,
           campaignSource: c.campaignSource,
           campaignProductId: c.campaignProductId,
@@ -1643,6 +1660,125 @@ export async function updateReviewStatus(
 
 export async function deleteCustomerReview(id: string): Promise<void> {
   await deleteDoc(doc(db, "customer_reviews", id));
+}
+
+// ─── Ad Campaigns Management (إدارة الحملات الإعلانية) ─────────────
+
+export interface AdCampaign {
+  id: string;
+  name: string;
+  slug: string;
+  targetType: "website" | "product";
+  targetProductId?: string;
+  targetProductName?: string;
+  targetProductImage?: string;
+  platform: string; // "TikTok" | "Instagram" | "Facebook" | "Snapchat" | "Google" | "WhatsApp" | "Influencer" | "Other"
+  medium: string; // "video_ad" | "reels" | "story" | "cpc" | "post" | "bio"
+  status: "active" | "paused" | "completed";
+  budget?: number;
+  notes?: string;
+  createdAt: any;
+  updatedAt?: any;
+}
+
+export async function createCampaign(
+  data: Omit<AdCampaign, "id" | "createdAt" | "updatedAt">
+): Promise<string> {
+  const colRef = collection(db, "campaigns");
+  const cleanSlug =
+    data.slug?.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-") ||
+    `c-${Date.now().toString(36)}`;
+  const payload = cleanUndefined({
+    ...data,
+    slug: cleanSlug,
+    status: data.status || "active",
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+  const docRef = await addDoc(colRef, payload);
+  return docRef.id;
+}
+
+export async function updateCampaign(
+  id: string,
+  updates: Partial<Omit<AdCampaign, "id" | "createdAt">>
+): Promise<void> {
+  const docRef = doc(db, "campaigns", id);
+  const payload = cleanUndefined({
+    ...updates,
+    updatedAt: serverTimestamp(),
+  });
+  if (payload.slug) {
+    payload.slug = payload.slug.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "-");
+  }
+  await updateDoc(docRef, payload);
+}
+
+export async function deleteCampaign(id: string): Promise<void> {
+  await deleteDoc(doc(db, "campaigns", id));
+}
+
+export async function getCampaigns(): Promise<AdCampaign[]> {
+  try {
+    const q = query(collection(db, "campaigns"), orderBy("createdAt", "desc"));
+    const snap = await getDocs(q);
+    return snap.docs.map((d) => ({ id: d.id, ...d.data() }) as AdCampaign);
+  } catch (err) {
+    console.warn("Falling back to unordered query for campaigns:", err);
+    const snap = await getDocs(collection(db, "campaigns"));
+    const items = snap.docs.map((d) => ({ id: d.id, ...d.data() }) as AdCampaign);
+    return items.sort((a, b) => getTimestampMs(b.createdAt) - getTimestampMs(a.createdAt));
+  }
+}
+
+export async function getCampaignById(id: string): Promise<AdCampaign | null> {
+  if (!id) return null;
+  try {
+    const docRef = doc(db, "campaigns", id);
+    const snap = await getDoc(docRef);
+    if (!snap.exists()) return null;
+    return { id: snap.id, ...snap.data() } as AdCampaign;
+  } catch (err) {
+    console.error("Error fetching campaign by id:", err);
+    return null;
+  }
+}
+
+export async function getCampaignBySlug(slug: string): Promise<AdCampaign | null> {
+  if (!slug) return null;
+  try {
+    const cleanSlug = slug.trim().toLowerCase();
+    const q = query(collection(db, "campaigns"), where("slug", "==", cleanSlug), limit(1));
+    const snap = await getDocs(q);
+    if (!snap.empty) {
+      const d = snap.docs[0];
+      return { id: d.id, ...d.data() } as AdCampaign;
+    }
+    // Try finding by doc ID as fallback
+    const direct = await getCampaignById(cleanSlug);
+    return direct;
+  } catch (err) {
+    console.error("Error fetching campaign by slug:", err);
+    return null;
+  }
+}
+
+export function subscribeCampaigns(
+  callback: (campaigns: AdCampaign[]) => void
+): () => void {
+  const colRef = collection(db, "campaigns");
+  return onSnapshot(
+    colRef,
+    (snapshot) => {
+      const items = snapshot.docs.map((d) => ({ id: d.id, ...d.data() }) as AdCampaign);
+      items.sort((a, b) => getTimestampMs(b.createdAt) - getTimestampMs(a.createdAt));
+      callback(items);
+    },
+    (err) => {
+      console.error("Error subscribing to campaigns:", err);
+      callback([]);
+    }
+  );
 }
 
 

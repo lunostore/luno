@@ -33,6 +33,7 @@ import {
   ShieldAlert,
   Star,
   Gift,
+  Megaphone,
 } from "lucide-react";
 import { signOut } from "@/lib/firebase/auth";
 import { toast } from "sonner";
@@ -42,6 +43,7 @@ import { AdminNotificationCenter } from "@/components/admin/AdminNotificationCen
 
 const navItems = [
   { href: "/admin", label: "لوحة التحكم", icon: LayoutDashboard },
+  { href: "/admin/campaigns", label: "الحملات الإعلانية", icon: Megaphone },
   { href: "/admin/analytics", label: "التحليلات والزوار", icon: Activity },
   { href: "/admin/analytics/chat", label: "تحليلات الشات بوت", icon: Bot },
   { href: "/admin/reviews", label: "تقييمات العملاء", icon: Star },
