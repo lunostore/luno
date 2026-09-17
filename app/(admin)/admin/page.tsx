@@ -145,22 +145,22 @@ export default function AdminDashboardPage() {
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <Link
           href="/admin/campaigns"
-          className="flex items-center justify-between p-4 bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200/80 rounded-2xl hover:border-amber-400 transition-all group"
+          className="flex items-center justify-between p-4 bg-gradient-to-r from-blue-50 via-cyan-50 to-sky-50 dark:from-blue-950/40 dark:via-cyan-950/30 dark:to-sky-950/40 border border-blue-200/80 dark:border-blue-800/60 rounded-2xl hover:border-blue-400 dark:hover:border-blue-600 transition-all group shadow-sm"
         >
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center font-bold shadow-sm">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-cyan-500 text-white flex items-center justify-center font-bold shadow-md shadow-blue-500/20 group-hover:scale-105 transition-transform">
               <Megaphone size={18} />
             </div>
             <div>
-              <span className="text-xs font-bold text-amber-900 block">منظومة الحملات الإعلانية</span>
-              <span className="text-[11px] text-amber-700 font-medium">
+              <span className="text-xs font-black text-blue-950 dark:text-blue-100 block">منظومة الحملات الإعلانية</span>
+              <span className="text-[11px] text-blue-700 dark:text-blue-300 font-medium">
                 {campaignsCount > 0
                   ? `${campaignsCount} حملة إعلانية نشطة تسجل نقرات على المنتجات`
                   : "إدارة الحملات والروابط المختصرة ومتابعة المبيعات"}
               </span>
             </div>
           </div>
-          <ArrowRight size={16} className="text-amber-700 group-hover:-translate-x-1 transition-transform" />
+          <ArrowRight size={16} className="text-blue-600 dark:text-blue-400 group-hover:-translate-x-1 transition-transform" />
         </Link>
 
         <Link
