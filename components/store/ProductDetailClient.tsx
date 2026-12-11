@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { ShoppingBag, Minus, Plus, ChevronLeft, ChevronRight, Heart, X, Sun, Moon } from "lucide-react";
+import { ShoppingBag, Minus, Plus, ChevronLeft, ChevronRight, Heart, X, Sun, Moon, Shirt } from "lucide-react";
 import { toast } from "sonner";
 import { subscribeToProducts, getProductById, getProductBySlug } from "@/lib/firebase/firestore";
 import * as gtag from "@/lib/analytics/gtag";
@@ -291,6 +291,27 @@ export default function ProductDetailClient({ overrideSlug, onClose }: { overrid
 
     openCart();
   };
+
+  const handleOpenVestraTryOn = () => {
+    if (!product) return;
+    const pageUrl = `${window.location.origin}/products/${encodeURIComponent(product.slug || product.name)}`;
+    const vestra = (window as unknown as {
+      VestraEmbed?: { open?: (opts: { pageUrl: string; title: string }) => void };
+    }).VestraEmbed;
+    if (vestra?.open) {
+      vestra.open({ pageUrl, title: product.name });
+    }
+  };
+
+  useEffect(() => {
+    if (!product) return;
+    const onVestraAddToCart = (ev: Event) => {
+      ev.preventDefault();
+      void handleAddToCart();
+    };
+    window.addEventListener("vestra:add_to_cart", onVestraAddToCart);
+    return () => window.removeEventListener("vestra:add_to_cart", onVestraAddToCart);
+  });
 
   return (
     <div className="pt-2 sm:pt-4 pb-20 min-h-screen relative bg-white dark:bg-zinc-950 text-zinc-900 dark:text-white">
@@ -660,6 +681,15 @@ export default function ProductDetailClient({ overrideSlug, onClose }: { overrid
                 <Heart size={16} fill={inWishlist ? "currentColor" : "none"} />
               </button>
             </div>
+
+            <button
+              type="button"
+              onClick={handleOpenVestraTryOn}
+              className="mt-2.5 w-full h-10 rounded-lg border border-zinc-900 dark:border-zinc-200 bg-zinc-50 hover:bg-zinc-900 hover:text-white dark:bg-zinc-900 dark:text-white dark:hover:bg-white dark:hover:text-black font-bold text-xs flex items-center justify-center gap-2 transition-all active:scale-[0.98] cursor-pointer"
+            >
+              <Shirt size={16} className="text-emerald-600 dark:text-emerald-400" />
+              <span>جرّبها عليك الآن / Virtual Try-On</span>
+            </button>
 
             {sizeStock > 0 && (
               <p className="text-xs text-gray-400 mt-3">

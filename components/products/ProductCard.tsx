@@ -3,7 +3,7 @@
 import { useState, useRef, MouseEvent } from "react";
 import Image from "next/image";
 import { motion } from "framer-motion";
-import { Heart, ShoppingCart, Check } from "lucide-react";
+import { Heart, ShoppingCart, Check, Shirt } from "lucide-react";
 import { useWishlist } from "@/features/wishlist/WishlistProvider";
 import { useProductModal } from "@/features/product-modal/ProductModalProvider";
 import { useCart } from "@/features/cart/CartProvider";
@@ -134,6 +134,20 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
   const handleCardClick = (e: MouseEvent<HTMLDivElement>) => {
     e.preventDefault();
     openProduct(product.id);
+  };
+
+  const productTryOnPath = `/products/${encodeURIComponent(product.slug || product.name)}`;
+
+  const handleVirtualTryOn = (e: MouseEvent<HTMLButtonElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    const vestra = (window as unknown as {
+      VestraEmbed?: { open?: (opts: { pageUrl: string; title: string }) => void };
+    }).VestraEmbed;
+    const pageUrl = `${window.location.origin}${productTryOnPath}`;
+    if (vestra?.open) {
+      vestra.open({ pageUrl, title: product.name });
+    }
   };
 
   return (
@@ -301,6 +315,33 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
                       isFavorite ? "fill-red-500 text-red-500" : "fill-white text-white dark:fill-black dark:text-black"
                     }`}
                   />
+                </p>
+                <div className="bg-black dark:bg-white w-[60%] h-full rounded-[50%] transition-all duration-400 ease-[cubic-bezier(0.33,1,0.68,1)] group-hover/btn:w-full group-hover/btn:rounded-[12px]" />
+              </div>
+            </button>
+
+            {/* Virtual Try-On Button (VESTRA AI — Stay-On-Site Drawer) */}
+            <button
+              type="button"
+              onMouseDown={(e) => e.stopPropagation()}
+              onPointerDown={(e) => e.stopPropagation()}
+              onClick={handleVirtualTryOn}
+              data-vestra-tryon={productTryOnPath}
+              data-vestra-title={product.name}
+              data-cursor-size="0px"
+              className="group/btn relative overflow-hidden flex items-center justify-center w-11 h-11 rounded-[12px] border border-[#292929] dark:border-zinc-700 bg-[#f9f9f9] dark:bg-zinc-900 transition-all duration-300 flex-shrink-0 cursor-pointer"
+              title="جرّبها عليك (Virtual Try-On)"
+              aria-label={`جرّب ${product.name} عليك`}
+            >
+              {/* Normal Icon */}
+              <p className="relative top-0 w-full text-center flex justify-center items-center text-[#292929] dark:text-zinc-200 transition-all duration-400 ease-[cubic-bezier(0.33,1,0.68,1)] group-hover/btn:-top-10">
+                <Shirt size={16} />
+              </p>
+
+              {/* Hover Expanding Bubble Overlay */}
+              <div className="absolute top-[110%] left-0 w-full h-full flex items-center justify-center transition-all duration-400 ease-[cubic-bezier(0.33,1,0.68,1)] group-hover/btn:top-0 pointer-events-none">
+                <p className="absolute w-full flex justify-center items-center text-white dark:text-black text-center z-10">
+                  <Shirt size={16} />
                 </p>
                 <div className="bg-black dark:bg-white w-[60%] h-full rounded-[50%] transition-all duration-400 ease-[cubic-bezier(0.33,1,0.68,1)] group-hover/btn:w-full group-hover/btn:rounded-[12px]" />
               </div>

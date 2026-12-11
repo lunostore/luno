@@ -198,6 +198,13 @@ export default function RootLayout({
             </Script>
           </>
         )}
+        <Script
+          id="vestra-ai-embed"
+          src="https://vestra-ai.pages.dev/v1/embed.js"
+          data-store="st_2rKMEiSrTMPKXPHc"
+          data-auto-mount="off"
+          strategy="afterInteractive"
+        />
         <ErrorTrackerProvider>
           <SiteSettingsProvider>
             <AuthProvider>
