@@ -51,7 +51,7 @@ async function synthesizeWithHuggingFaceEgyptian(
   gender: "female" | "male"
 ): Promise<{ audio: Buffer; mimeType: string; voiceName: string } | null> {
   const voice = gender === "male" ? "Male" : "Female";
-  const speed = 1.12;
+  const speed = 1.24;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 14000);

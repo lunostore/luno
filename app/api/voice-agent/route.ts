@@ -7,6 +7,7 @@ import {
 } from "@/lib/firebase/firestore";
 import {
   normalizeArabicText,
+  repairMixedArabicEnglish,
   recommendSizeForProduct,
   type BodyProfile,
 } from "@/features/voice-assistant/storefront-bus";
@@ -92,6 +93,7 @@ export type VoiceAction =
   | { type: "open_cart" }
   | { type: "go_to_checkout" }
   | { type: "open_page"; path: string }
+  | { type: "play_dance"; style?: "dance" | "backflip" | "party" }
   | { type: "pause_listening" };
 
 export interface VoiceAgentResponse {
@@ -184,7 +186,8 @@ function findBestProductMatch(
   query: string,
   products: Product[]
 ): { product: Product; score: number; matchedColor?: string } | null {
-  const qNorm = normalizeArabicText(query);
+  const repairedQuery = repairMixedArabicEnglish(query);
+  const qNorm = normalizeArabicText(repairedQuery);
   if (!qNorm || products.length === 0) return null;
 
   if (/اول منتج|المنتج الاول|اول واحد|اول قطعه|اول تيشيرت/.test(qNorm)) {
@@ -201,23 +204,27 @@ function findBestProductMatch(
     "وريني", "عايز", "عايزة", "اشوف", "افتح", "ممكن", "توريهوني", "توريني", "ده", "دي", "كده",
     "لو", "سمحت", "من", "فضلك", "عندكم", "عندك", "في", "اللي", "على", "عن", "ضيفه", "ضيفهولي",
     "للسله", "السله", "حلو", "المنتج", "منتج", "المنتجات", "قطعه", "القطعه", "بكام", "سعر", "سعره",
-    "خامه", "خامته", "ايه", "اي", "قولي", "موجود", "متاح",
-    "show", "me", "the", "open", "please", "want", "see", "this",
+    "خامه", "خامته", "ايه", "اي", "قولي", "موجود", "متاح", "تيشيرت", "تيشيرتات", "shirt", "t",
+    "show", "me", "the", "open", "please", "want", "see", "this", "how", "much", "price",
   ]);
 
   const tokens = qNorm.split(" ").filter((t) => t.length >= 2 && !stopWords.has(t));
   if (tokens.length === 0) return null;
 
-  // Color alias map (Arabic <-> English) so "أسود" matches "Black", "أزرق" matches "Blue", etc.
-  const colorAliases: Record<string, string[]> = {
-    اسود: ["black", "اسود", "أسود"],
-    ابيض: ["white", "ابيض", "أبيض"],
-    ازرق: ["blue", "baby blue", "ازرق", "أزرق", "بيبي بلو", "كحلي"],
-    رمادي: ["gray", "grey", "رمادي", "رصاصي"],
-    بيج: ["beige", "بيج", "كريمي"],
-    اخضر: ["green", "اخضر", "أخضر", "زيتي"],
-    بني: ["brown", "بني"],
-    احمر: ["red", "احمر", "أحمر", "نبيتي"],
+  // Bilingual Product Name & Color Alias Map (Arabic <-> English!)
+  const bilingualAliases: Record<string, string[]> = {
+    yaqeen: ["yaqeen", "يقين", "ياكين", "ياقين"],
+    egypt: ["egypt", "مصر", "ايجيبت", "ايجبت"],
+    luno: ["luno", "لونو", "لونه"],
+    blueberry: ["blueberry", "بلوبيري", "بلو بيري", "توت"],
+    black: ["black", "اسود", "أسود", "بلاك"],
+    white: ["white", "ابيض", "أبيض", "وايت"],
+    blue: ["blue", "baby blue", "ازرق", "أزرق", "بيبي بلو", "كحلي"],
+    gray: ["gray", "grey", "رمادي", "رصاصي", "جراي"],
+    beige: ["beige", "بيج", "كريمي"],
+    green: ["green", "اخضر", "أخضر", "زيتي"],
+    brown: ["brown", "بني"],
+    red: ["red", "احمر", "أحمر", "نبيتي"],
   };
 
   let best: { product: Product; score: number; matchedColor?: string } | null = null;
@@ -235,25 +242,32 @@ function findBestProductMatch(
 
     for (const tok of tokens) {
       const stem = tok.replace(/(ات|يز|ين|ون)$/g, "");
-      if (nameNorm.includes(tok)) score += 6;
+      if (nameNorm.includes(tok)) score += 7;
       else if (stem.length >= 3 && nameNorm.includes(stem)) score += 4;
 
       if (catNorm.includes(tok) || (stem.length >= 3 && catNorm.includes(stem))) score += 2;
       if (descNorm.includes(tok)) score += 1;
 
-      for (const c of colorsNorm) {
-        if (c.norm && (c.norm.includes(tok) || tok.includes(c.norm))) {
-          score += 5;
-          matchedColor = c.orig;
-        }
-        // Check Arabic <-> English color aliases
-        for (const [, aliases] of Object.entries(colorAliases)) {
-          if (aliases.some((a) => normalizeArabicText(a) === tok)) {
-            if (aliases.some((a) => c.norm.includes(normalizeArabicText(a)))) {
+      // Bilingual product name & color matching
+      for (const [, aliases] of Object.entries(bilingualAliases)) {
+        const normAliases = aliases.map((a) => normalizeArabicText(a));
+        if (normAliases.includes(tok)) {
+          if (normAliases.some((a) => nameNorm.includes(a))) {
+            score += 7;
+          }
+          for (const c of colorsNorm) {
+            if (normAliases.some((a) => c.norm.includes(a))) {
               score += 5;
               matchedColor = c.orig;
             }
           }
+        }
+      }
+
+      for (const c of colorsNorm) {
+        if (c.norm && (c.norm.includes(tok) || tok.includes(c.norm))) {
+          score += 5;
+          matchedColor = c.orig;
         }
       }
     }
@@ -292,6 +306,19 @@ function tryDeterministicStoreAction(
         : "تمام، أنا موجود في أي وقت تحتاجني.",
       mood: "calm",
       actions: [{ type: "pause_listening" }],
+      provider: "Luno Action Engine",
+    };
+  }
+
+  // 1B. Playful Dance / Flip / Play Commands!
+  if (/ارقص|ارقصي|رقص|العب|العبي|اتشقلب|شقلب|نط|حفله|dance|party|flip|play/.test(q)) {
+    const isFlip = /اتشقلب|شقلب|flip/.test(q);
+    return {
+      reply: isFlip
+        ? "أحلى شقلبة لعيونك! شفت الحركة دي في Luno Store؟"
+        : "يلا بينا حفلة رقص في Luno Store! إيه رأيك في حركات لوني؟",
+      mood: "excited",
+      actions: [{ type: "play_dance", style: isFlip ? "backflip" : "dance" }],
       provider: "Luno Action Engine",
     };
   }
@@ -637,7 +664,8 @@ export async function POST(req: Request) {
 
     const messages = Array.isArray(body.messages) ? body.messages : [];
     const ctx: IncomingContext = body.context || {};
-    const lastUserMessage = [...messages].reverse().find((m) => m.role === "user")?.content || "";
+    const rawLastUserMessage = [...messages].reverse().find((m) => m.role === "user")?.content || "";
+    const lastUserMessage = repairMixedArabicEnglish(rawLastUserMessage);
     const isFemale = ctx.voiceGender !== "male";
 
     const {

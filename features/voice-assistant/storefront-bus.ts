@@ -71,6 +71,67 @@ export function normalizeArabicText(text: string): string {
 }
 
 /**
+ * Egyptian Arabic + English Code-Switching Transcript Repair Engine.
+ * Fixes common phonetic garbling when an Egyptian mixes Arabic & English in the same sentence
+ * (e.g. "عايز تيشرت ياكين بيبي بلو مقاس اكسيل" -> clean searchable mixed transcript).
+ */
+export function repairMixedArabicEnglish(raw: string): string {
+  if (!raw) return "";
+  let s = raw.trim();
+
+  // Convert Eastern Arabic numerals to Western digits
+  const arDigits = "٠١٢٣٤٥٦٧٨٩";
+  const faDigits = "۰۱۲۳۴۵۶۷۸۹";
+  s = s
+    .replace(/[٠-٩]/g, (d) => String(arDigits.indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String(faDigits.indexOf(d)));
+
+  const replacements: Array<[RegExp, string]> = [
+    // Brand & Mascot phonetic repairs
+    [/(?:الاونو|الأونو|لونه|لونو)\s*(?:ستور|سطور|ستورز)?/gi, "Luno Store"],
+    [/(?:ياكين|ياقين|يا قين|ياقيين)/gi, "يقين Yaqeen"],
+    [/(?:ايجيبت|إيجيبت|ايجبت|إيجبت)/gi, "Egypt"],
+    [/(?:بلوبيري|بلو بيري|بلوبري)/gi, "Blueberry"],
+
+    // Clothing items phonetic repairs
+    [/(?:تي\s*شيرتات|تيشيرتات|تيشرتات|تي\s*شرتات)/gi, "تيشيرتات t-shirt"],
+    [/(?:تي\s*شيرت|تيشيرت|تيشرت|تي\s*شرت|تیشرت)/gi, "تيشيرت t-shirt"],
+    [/(?:هوديز|هوديس|هودز|هودي|هودى)/gi, "هودي hoodie"],
+    [/(?:كارجو|كارغو|كرجو)/gi, "كارجو cargo"],
+    [/(?:اوفر\s*سايز|أوفر\s*سايز|اوفر\s*سيز|اوفرسايز)/gi, "oversized"],
+
+    // Colors phonetic repairs
+    [/(?:بيبي\s*بلو|بيبي\s*بلوا|ببي\s*بلو)/gi, "بيبي بلو Baby Blue"],
+    [/(?:بلاك|بلك)(?=\s|$)/gi, "أسود Black"],
+    [/(?:وايت|ويت)(?=\s|$)/gi, "أبيض White"],
+    [/(?:جراي|غراي|جري|غري)(?=\s|$)/gi, "رمادي Gray"],
+
+    // Sizes & Measurements phonetic repairs
+    [/(?:ميت\s*كيلو|متكيلو|مية\s*كيلو|مائة\s*كيلو)/gi, "100 كيلو"],
+    [/(?:تمانين|ثمانين)\s*كيلو/gi, "80 كيلو"],
+    [/(?:تسعين)\s*كيلو/gi, "90 كيلو"],
+    [/(?:سبعين)\s*كيلو/gi, "70 كيلو"],
+    [/(?:ستين)\s*كيلو/gi, "60 كيلو"],
+    [/(?:إكس\s*إكس\s*لارج|اكس\s*اكس\s*لارج|دبل\s*إكس\s*لارج|دبل\s*اكس\s*لارج|تو\s*اكس\s*لارج)/gi, "XXL"],
+    [/(?:إكس\s*لارج|اكس\s*لارج|\bexcel\b|\bxl\b)/gi, "XL"],
+    [/(?:ثري\s*اكس\s*لارج|تريبل\s*اكس)/gi, "3XL"],
+    [/(?:ميديام|ميديم)(?=\s|$)/gi, "M"],
+    [/(?:سمول|اسمول)(?=\s|$)/gi, "S"],
+    [/(?:لارج)(?=\s|$)/gi, "L"],
+
+    // Cart & Checkout phonetic repairs
+    [/(?:شوبينج\s*باج|شوبنج\s*باج|الكارت|كارت|الباج)/gi, "السلة"],
+    [/(?:تشيك\s*اوت|تشك\s*اوت|شيك\s*اوت|الشيك\s*اوت)/gi, "checkout"],
+  ];
+
+  for (const [pattern, target] of replacements) {
+    s = s.replace(pattern, target);
+  }
+
+  return s.replace(/\s+/g, " ").trim();
+}
+
+/**
  * Smart sizing calculator for tops (XS-3XL) and bottoms/pants (28-42),
  * always matching the actual available/in-stock sizes of the target product.
  */

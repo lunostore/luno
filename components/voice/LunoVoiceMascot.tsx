@@ -4,28 +4,29 @@ import { motion } from "framer-motion";
 
 export type MascotState = "idle" | "listening" | "thinking" | "speaking" | "excited" | "calm";
 export type MascotLookDir = "center" | "right" | "left" | "up";
-export type MascotTrick = "none" | "spin" | "hop" | "wave" | "wink";
+export type MascotTrick = "none" | "spin" | "backflip" | "hop" | "wave" | "wink" | "dance" | "moonwalk";
 
 interface LunoVoiceMascotProps {
   state: MascotState;
   size?: "sm" | "md" | "lg";
   lookDir?: MascotLookDir;
-  flyTilt?: number; // banking tilt in degrees while flying left/right across the screen
+  flyTilt?: number;
   trick?: MascotTrick;
+  micLevel?: number; // 0..1 live microphone voice energy
   actionPulse?: number;
   className?: string;
 }
 
 const SIZE_MAP = {
   sm: 58,
-  md: 78,
-  lg: 118,
+  md: 80,
+  lg: 120,
 };
 
 /**
- * "Luni" (لوني) — Expressive animated marshmallow companion for Luno Store.
- * Features waving hands, directional eye-tracking, playful tricks (spin, hop, wink),
- * flight banking tilt, motion puffs, and smooth lip-sync.
+ * "Luni" (لوني) — Ultra-expressive animated marshmallow companion for Luno Store.
+ * Supports full Dance Party mode (cool shades, disco groove, floating ♪ ♫ notes, confetti dots),
+ * 360° backflips, moonwalk slides, rubber hops, live mic-level reaction, and smooth lip-sync.
  */
 export function LunoVoiceMascot({
   state,
@@ -33,6 +34,7 @@ export function LunoVoiceMascot({
   lookDir = "center",
   flyTilt = 0,
   trick = "none",
+  micLevel = 0,
   actionPulse = 0,
   className = "",
 }: LunoVoiceMascotProps) {
@@ -41,146 +43,234 @@ export function LunoVoiceMascot({
   const isSpeaking = state === "speaking";
   const isThinking = state === "thinking";
   const isExcited = state === "excited";
+  const isDancing = trick === "dance" || trick === "moonwalk";
+  const isFlipping = trick === "backflip" || trick === "spin";
   const isFlying = Math.abs(flyTilt) > 1;
 
   const eyeShiftX = lookDir === "right" ? 5 : lookDir === "left" ? -5 : 0;
   const eyeShiftY = lookDir === "up" ? -4 : 0;
+  const liveScaleBoost = isListening ? 1 + Math.min(0.14, micLevel * 0.22) : 1;
 
   return (
     <div
       className={`relative inline-flex items-center justify-center select-none ${className}`}
       style={{ width: px, height: px }}
     >
-      {/* Celebratory Arrival / Action Ring Burst */}
+      {/* Celebratory Arrival / Action Burst Ring */}
       {actionPulse > 0 && (
         <motion.span
           key={actionPulse}
           className="absolute inset-0 rounded-full border-2 border-[#D4B886]"
-          initial={{ scale: 0.78, opacity: 0.92 }}
-          animate={{ scale: 1.72, opacity: 0 }}
+          initial={{ scale: 0.78, opacity: 0.95 }}
+          animate={{ scale: 1.85, opacity: 0 }}
           transition={{ duration: 0.65, ease: "easeOut" }}
         />
       )}
 
-      {/* Subtle Soft Floating Trail Puffs When Flying Across Screen */}
+      {/* Floating Musical Notes & Confetti Dots During Dance Party */}
+      {isDancing && (
+        <div className="pointer-events-none absolute -inset-5 overflow-visible" aria-hidden="true">
+          <motion.span
+            className="absolute left-0 top-2 text-sm font-black text-amber-500 drop-shadow"
+            animate={{ y: [6, -22, -32], x: [0, -8, -12], opacity: [0, 1, 0], rotate: [-12, 14, -8] }}
+            transition={{ duration: 1.15, repeat: Infinity, ease: "easeOut" }}
+          >
+            ♪
+          </motion.span>
+          <motion.span
+            className="absolute right-0 top-1 text-base font-black text-emerald-500 drop-shadow"
+            animate={{ y: [8, -24, -36], x: [0, 9, 14], opacity: [0, 1, 0], rotate: [10, -16, 12] }}
+            transition={{ duration: 1.25, repeat: Infinity, delay: 0.35, ease: "easeOut" }}
+          >
+            ♫
+          </motion.span>
+          <motion.span
+            className="absolute left-1/2 -top-2 text-xs font-black text-rose-500 drop-shadow"
+            animate={{ y: [4, -26], x: [-6, 8], opacity: [0, 1, 0] }}
+            transition={{ duration: 1.0, repeat: Infinity, delay: 0.65, ease: "easeOut" }}
+          >
+            ♪
+          </motion.span>
+          {/* Tiny Confetti Dots */}
+          {[
+            { c: "bg-amber-400", x: -24, y: -18, d: 0 },
+            { c: "bg-emerald-400", x: 26, y: -16, d: 0.25 },
+            { c: "bg-rose-400", x: -18, y: 18, d: 0.5 },
+            { c: "bg-sky-400", x: 22, y: 16, d: 0.7 },
+          ].map((dot, idx) => (
+            <motion.span
+              key={idx}
+              className={`absolute left-1/2 top-1/2 w-2 h-2 rounded-full ${dot.c}`}
+              animate={{
+                x: [0, dot.x, dot.x * 1.25],
+                y: [0, dot.y, dot.y * 1.3],
+                scale: [0.4, 1.1, 0],
+                opacity: [0, 1, 0],
+              }}
+              transition={{ duration: 0.95, repeat: Infinity, delay: dot.d, ease: "easeOut" }}
+            />
+          ))}
+        </div>
+      )}
+
+      {/* Soft Motion Trail Puffs When Flying */}
       {isFlying && (
         <>
           <motion.span
-            className="absolute w-3 h-3 rounded-full bg-white/80 dark:bg-zinc-200/50 blur-[1px] shadow-sm"
-            style={{ left: flyTilt > 0 ? -10 : undefined, right: flyTilt < 0 ? -10 : undefined, bottom: 14 }}
-            initial={{ scale: 0.9, opacity: 0.85, x: 0 }}
-            animate={{ scale: 0.2, opacity: 0, x: flyTilt > 0 ? -24 : 24, y: 6 }}
-            transition={{ duration: 0.55, repeat: Infinity, ease: "easeOut" }}
+            className="absolute w-3.5 h-3.5 rounded-full bg-white/85 dark:bg-zinc-200/55 blur-[1px]"
+            style={{ left: flyTilt > 0 ? -12 : undefined, right: flyTilt < 0 ? -12 : undefined, bottom: 14 }}
+            initial={{ scale: 0.95, opacity: 0.9, x: 0 }}
+            animate={{ scale: 0.2, opacity: 0, x: flyTilt > 0 ? -28 : 28, y: 6 }}
+            transition={{ duration: 0.5, repeat: Infinity, ease: "easeOut" }}
           />
           <motion.span
-            className="absolute w-2 h-2 rounded-full bg-[#D4B886]/70 blur-[0.5px]"
-            style={{ left: flyTilt > 0 ? -4 : undefined, right: flyTilt < 0 ? -4 : undefined, bottom: 22 }}
-            initial={{ scale: 0.8, opacity: 0.75, x: 0 }}
-            animate={{ scale: 0.15, opacity: 0, x: flyTilt > 0 ? -18 : 18, y: -4 }}
-            transition={{ duration: 0.48, repeat: Infinity, delay: 0.18, ease: "easeOut" }}
+            className="absolute w-2.5 h-2.5 rounded-full bg-[#D4B886]/80 blur-[0.5px]"
+            style={{ left: flyTilt > 0 ? -4 : undefined, right: flyTilt < 0 ? -4 : undefined, bottom: 24 }}
+            initial={{ scale: 0.85, opacity: 0.8, x: 0 }}
+            animate={{ scale: 0.15, opacity: 0, x: flyTilt > 0 ? -22 : 22, y: -5 }}
+            transition={{ duration: 0.42, repeat: Infinity, delay: 0.16, ease: "easeOut" }}
           />
         </>
       )}
 
-      {/* Reactive Soundwave Halo Rings */}
-      {(isListening || isSpeaking) && (
+      {/* Live Audio / Disco Aura Rings */}
+      {(isListening || isSpeaking || isDancing) && (
         <>
           <motion.span
             className={`absolute inset-0 rounded-full border-2 ${
-              isListening ? "border-emerald-500/55" : "border-[#D4B886]/75"
+              isDancing
+                ? "border-amber-400/80"
+                : isListening
+                  ? "border-emerald-500/65"
+                  : "border-[#D4B886]/80"
             }`}
-            initial={{ scale: 0.9, opacity: 0.75 }}
-            animate={{ scale: [0.92, 1.32, 1.5], opacity: [0.75, 0.28, 0] }}
-            transition={{ duration: isListening ? 1.15 : 0.75, repeat: Infinity, ease: "easeOut" }}
+            initial={{ scale: 0.9, opacity: 0.8 }}
+            animate={{ scale: [0.92, 1.36, 1.56], opacity: [0.8, 0.3, 0] }}
+            transition={{ duration: isDancing ? 0.62 : isListening ? 1.0 : 0.72, repeat: Infinity, ease: "easeOut" }}
           />
           <motion.span
             className={`absolute inset-0 rounded-full border ${
-              isListening ? "border-emerald-400/40" : "border-zinc-900/20 dark:border-white/30"
+              isDancing
+                ? "border-rose-400/50"
+                : isListening
+                  ? "border-emerald-400/45"
+                  : "border-zinc-900/20 dark:border-white/30"
             }`}
-            initial={{ scale: 0.9, opacity: 0.6 }}
-            animate={{ scale: [0.92, 1.24, 1.38], opacity: [0.5, 0.2, 0] }}
+            initial={{ scale: 0.9, opacity: 0.65 }}
+            animate={{ scale: [0.92, 1.26, 1.42], opacity: [0.55, 0.2, 0] }}
             transition={{
-              duration: isListening ? 1.15 : 0.75,
+              duration: isDancing ? 0.62 : isListening ? 1.0 : 0.72,
               repeat: Infinity,
-              delay: 0.3,
+              delay: 0.25,
               ease: "easeOut",
             }}
           />
         </>
       )}
 
-      {/* Soft Dynamic Ground Shadow */}
+      {/* Ground Shadow / Disco Floor Spotlight */}
       <motion.div
-        className="absolute -bottom-1.5 w-[64%] h-[13%] rounded-full bg-black/22 dark:bg-black/60 blur-[4px]"
+        className={`absolute -bottom-1.5 rounded-full blur-[4px] ${
+          isDancing
+            ? "w-[82%] h-[18%] bg-gradient-to-r from-amber-400/65 via-rose-400/60 to-emerald-400/65"
+            : "w-[64%] h-[13%] bg-black/22 dark:bg-black/60"
+        }`}
         animate={
-          trick === "hop" || trick === "spin"
-            ? { scaleX: [1, 0.6, 1.05, 1], opacity: [0.45, 0.15, 0.5, 0.45] }
-            : isSpeaking
-              ? { scaleX: [1, 0.84, 1.05, 0.88, 1], opacity: [0.48, 0.28, 0.52, 0.3, 0.48] }
-              : { scaleX: [1, 0.92, 1], opacity: [0.45, 0.3, 0.45] }
+          isFlipping || trick === "hop"
+            ? { scaleX: [1, 0.52, 1.08, 1], opacity: [0.5, 0.15, 0.55, 0.45] }
+            : isDancing
+              ? { scaleX: [0.85, 1.18, 0.85], opacity: [0.6, 0.95, 0.6] }
+              : isSpeaking
+                ? { scaleX: [1, 0.84, 1.05, 0.88, 1], opacity: [0.48, 0.28, 0.52, 0.3, 0.48] }
+                : { scaleX: [1, 0.92, 1], opacity: [0.45, 0.3, 0.45] }
         }
         transition={{
-          duration: trick !== "none" ? 0.65 : isSpeaking ? 0.42 : 2.1,
-          repeat: trick !== "none" ? 0 : Infinity,
+          duration: isFlipping ? 0.7 : isDancing ? 0.48 : isSpeaking ? 0.4 : 2.0,
+          repeat: isFlipping ? 0 : Infinity,
           ease: "easeInOut",
         }}
       />
 
-      {/* Playful Flight-Banking & Trick Wrapper */}
+      {/* Playful Trick & Flight-Banking Wrapper */}
       <motion.div
         className="relative w-full h-full flex items-center justify-center"
         animate={
-          trick === "spin"
-            ? { rotate: [0, 360], y: [0, -18, 0], scale: [1, 1.12, 1] }
-            : trick === "hop"
-              ? { y: [0, -18, 0, -9, 0], scaleX: [1, 0.9, 1.1, 0.96, 1], scaleY: [1, 1.12, 0.9, 1.04, 1] }
-              : { rotate: flyTilt }
+          trick === "backflip"
+            ? { rotate: [0, -360], y: [0, -28, -32, 0], scale: [1, 1.14, 1.06, 1] }
+            : trick === "spin"
+              ? { rotate: [0, 360], y: [0, -20, 0], scale: [1, 1.12, 1] }
+              : trick === "dance"
+                ? {
+                    x: [-10, 10, -10],
+                    y: [0, -14, 0, -11, 0],
+                    rotate: [-14, 14, -14],
+                    scaleX: [1.06, 0.92, 1.08, 0.92, 1.06],
+                    scaleY: [0.94, 1.08, 0.92, 1.08, 0.94],
+                  }
+                : trick === "moonwalk"
+                  ? {
+                      x: [-22, 22, -22],
+                      y: [0, -6, 0, -6, 0],
+                      rotate: [-10, 10, -10],
+                    }
+                  : trick === "hop"
+                    ? {
+                        y: [0, -22, 0, -12, 0],
+                        scaleX: [1, 0.88, 1.12, 0.95, 1],
+                        scaleY: [1, 1.14, 0.88, 1.06, 1],
+                      }
+                    : { rotate: flyTilt, scale: liveScaleBoost }
         }
         transition={
-          trick === "spin"
+          trick === "backflip" || trick === "spin"
             ? { duration: 0.72, ease: [0.34, 1.56, 0.64, 1] }
-            : trick === "hop"
-              ? { duration: 0.68, ease: "easeInOut" }
-              : { type: "spring", stiffness: 220, damping: 18 }
+            : trick === "dance"
+              ? { duration: 0.62, repeat: Infinity, ease: "easeInOut" }
+              : trick === "moonwalk"
+                ? { duration: 1.1, repeat: Infinity, ease: "easeInOut" }
+                : trick === "hop"
+                  ? { duration: 0.68, ease: "easeInOut" }
+                  : { type: "spring", stiffness: 240, damping: 18 }
         }
       >
         {/* Continuous Alive Breathing / Talking / Listening Motion */}
         <motion.div
           className="relative w-full h-full flex items-center justify-center"
           animate={
-            isSpeaking
-              ? {
-                  y: [0, -6, 0, -4, 0],
-                  scaleX: [1, 0.96, 1.04, 0.97, 1],
-                  scaleY: [1, 1.05, 0.96, 1.04, 1],
-                  rotate: [-3, 3.5, -2.5, 2.5, -3],
-                }
-              : isListening
+            isDancing
+              ? { y: 0, rotate: 0 }
+              : isSpeaking
                 ? {
-                    y: [0, -4.5, 0],
-                    scale: [1, 1.05, 1],
-                    rotate: [-6, -4, -6], // curious attentive head tilt!
+                    y: [0, -6, 0, -4, 0],
+                    scaleX: [1, 0.96, 1.04, 0.97, 1],
+                    scaleY: [1, 1.05, 0.96, 1.04, 1],
+                    rotate: [-3, 3.5, -2.5, 2.5, -3],
                   }
-                : isThinking
+                : isListening
                   ? {
-                      y: [0, -3, 0],
-                      rotate: [-6, 6, -6],
+                      y: [0, -4.5, 0],
+                      rotate: [-6, -3, -6],
                     }
-                  : isExcited
+                  : isThinking
                     ? {
-                        y: [0, -10, 0, -5, 0],
-                        scaleX: [1, 0.93, 1.07, 0.96, 1],
-                        scaleY: [1, 1.09, 0.93, 1.04, 1],
-                        rotate: [0, -7, 7, -3, 0],
+                        y: [0, -3, 0],
+                        rotate: [-7, 7, -7],
                       }
-                    : {
-                        y: [0, -5, 0],
-                        rotate: [-2, 2, -2],
-                      }
+                    : isExcited
+                      ? {
+                          y: [0, -11, 0, -6, 0],
+                          scaleX: [1, 0.92, 1.08, 0.96, 1],
+                          scaleY: [1, 1.1, 0.92, 1.05, 1],
+                          rotate: [0, -8, 8, -4, 0],
+                        }
+                      : {
+                          y: [0, -5, 0],
+                          rotate: [-2.5, 2.5, -2.5],
+                        }
           }
           transition={{
-            duration: isSpeaking ? 0.44 : isListening ? 1.05 : isThinking ? 0.95 : isExcited ? 0.65 : 2.3,
-            repeat: Infinity,
+            duration: isSpeaking ? 0.42 : isListening ? 0.95 : isThinking ? 0.85 : isExcited ? 0.62 : 2.1,
+            repeat: isDancing ? 0 : Infinity,
             ease: "easeInOut",
           }}
         >
@@ -205,7 +295,7 @@ export function LunoVoiceMascot({
               </radialGradient>
             </defs>
 
-            {/* Left Expressive Waving Hand */}
+            {/* Left Expressive Waving / Party-Pumping Hand */}
             <motion.ellipse
               cx="16"
               cy="72"
@@ -215,23 +305,25 @@ export function LunoVoiceMascot({
               stroke="#DFDAD0"
               strokeWidth="1.5"
               animate={
-                trick === "wave" || isExcited
-                  ? { cy: [66, 44, 66, 44, 66], rotate: [-28, 38, -28, 38, -28] }
-                  : isSpeaking
-                    ? { cy: [70, 56, 72, 58, 70], rotate: [-16, 26, -12, 22, -16] }
-                    : isListening
-                      ? { cy: [70, 64, 70], rotate: [-10, 12, -10] }
-                      : { cy: [74, 69, 74], rotate: [-6, 6, -6] }
+                isDancing
+                  ? { cy: [78, 36, 78], rotate: [-35, 48, -35] }
+                  : trick === "wave" || isExcited
+                    ? { cy: [66, 40, 66, 40, 66], rotate: [-28, 42, -28, 42, -28] }
+                    : isSpeaking
+                      ? { cy: [70, 54, 72, 56, 70], rotate: [-18, 28, -12, 24, -18] }
+                      : isListening
+                        ? { cy: [70, 62, 70], rotate: [-10, 14, -10] }
+                        : { cy: [74, 68, 74], rotate: [-6, 6, -6] }
               }
               transition={{
-                duration: trick === "wave" ? 0.55 : isSpeaking ? 0.45 : isExcited ? 0.45 : 1.9,
+                duration: isDancing ? 0.38 : trick === "wave" ? 0.5 : isSpeaking ? 0.42 : 1.7,
                 repeat: Infinity,
                 ease: "easeInOut",
               }}
               style={{ transformOrigin: "26px 72px" }}
             />
 
-            {/* Right Expressive Waving Hand */}
+            {/* Right Expressive Waving / Alternating Party Hand */}
             <motion.ellipse
               cx="124"
               cy="72"
@@ -241,23 +333,25 @@ export function LunoVoiceMascot({
               stroke="#DFDAD0"
               strokeWidth="1.5"
               animate={
-                trick === "wave" || isExcited
-                  ? { cy: [66, 44, 66, 44, 66], rotate: [28, -38, 28, -38, 28] }
-                  : isSpeaking
-                    ? { cy: [72, 58, 70, 56, 72], rotate: [16, -24, 12, -26, 16] }
-                    : isListening
-                      ? { cy: [70, 64, 70], rotate: [10, -12, 10] }
-                      : { cy: [74, 69, 74], rotate: [6, -6, 6] }
+                isDancing
+                  ? { cy: [36, 78, 36], rotate: [48, -35, 48] }
+                  : trick === "wave" || isExcited
+                    ? { cy: [66, 40, 66, 40, 66], rotate: [28, -42, 28, -42, 28] }
+                    : isSpeaking
+                      ? { cy: [72, 56, 70, 54, 72], rotate: [18, -26, 12, -28, 18] }
+                      : isListening
+                        ? { cy: [70, 62, 70], rotate: [10, -14, 10] }
+                        : { cy: [74, 68, 74], rotate: [6, -6, 6] }
               }
               transition={{
-                duration: trick === "wave" ? 0.55 : isSpeaking ? 0.45 : isExcited ? 0.45 : 1.9,
+                duration: isDancing ? 0.38 : trick === "wave" ? 0.5 : isSpeaking ? 0.42 : 1.7,
                 repeat: Infinity,
                 ease: "easeInOut",
               }}
               style={{ transformOrigin: "114px 72px" }}
             />
 
-            {/* Soft Pillow / Marshmallow Body */}
+            {/* Soft Marshmallow Body */}
             <path
               d="M70 14 C101 14 118 31 118 61 C118 91 102 110 70 110 C38 110 22 91 22 61 C22 31 39 14 70 14 Z"
               fill="url(#luniBodyGrad)"
@@ -276,9 +370,9 @@ export function LunoVoiceMascot({
               ry="4.2"
               fill="#F49AA5"
               animate={{
-                opacity: isSpeaking || isExcited || isListening ? [0.48, 0.74, 0.48] : 0.36,
+                opacity: isDancing || isSpeaking || isExcited || isListening ? [0.5, 0.82, 0.5] : 0.36,
               }}
-              transition={{ duration: 0.75, repeat: Infinity }}
+              transition={{ duration: 0.55, repeat: Infinity }}
             />
             <motion.ellipse
               cx="99"
@@ -287,13 +381,21 @@ export function LunoVoiceMascot({
               ry="4.2"
               fill="#F49AA5"
               animate={{
-                opacity: isSpeaking || isExcited || isListening ? [0.48, 0.74, 0.48] : 0.36,
+                opacity: isDancing || isSpeaking || isExcited || isListening ? [0.5, 0.82, 0.5] : 0.36,
               }}
-              transition={{ duration: 0.75, repeat: Infinity }}
+              transition={{ duration: 0.55, repeat: Infinity }}
             />
 
-            {/* Expressive Eyes with Directional Tracking & Playful Wink */}
-            {isExcited ? (
+            {/* Cool Streetwear Shades during Dance Party! */}
+            {isDancing ? (
+              <g>
+                <rect x="33" y="47" width="32" height="19" rx="7" fill="#111111" stroke="#D4B886" strokeWidth="1.6" />
+                <rect x="75" y="47" width="32" height="19" rx="7" fill="#111111" stroke="#D4B886" strokeWidth="1.6" />
+                <line x1="65" y1="55" x2="75" y2="55" stroke="#D4B886" strokeWidth="2.4" />
+                <line x1="39" y1="52" x2="47" y2="52" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" opacity="0.65" />
+                <line x1="81" y1="52" x2="89" y2="52" stroke="#FFFFFF" strokeWidth="2" strokeLinecap="round" opacity="0.65" />
+              </g>
+            ) : isExcited ? (
               <motion.g animate={{ x: eyeShiftX, y: eyeShiftY }} transition={{ type: "spring", stiffness: 260, damping: 20 }}>
                 <path d="M45 58 Q52 49 59 58" stroke="#18181B" strokeWidth="4.4" strokeLinecap="round" fill="none" />
                 <path d="M81 58 Q88 49 95 58" stroke="#18181B" strokeWidth="4.4" strokeLinecap="round" fill="none" />
@@ -319,7 +421,7 @@ export function LunoVoiceMascot({
                   x: { type: "spring", stiffness: 260, damping: 20 },
                   y: { type: "spring", stiffness: 260, damping: 20 },
                   scaleY: {
-                    duration: isListening ? 2.5 : 3.3,
+                    duration: isListening ? 2.4 : 3.2,
                     repeat: Infinity,
                     times: [0, 0.45, 0.88, 0.94, 1],
                     ease: "easeInOut",
@@ -336,7 +438,7 @@ export function LunoVoiceMascot({
               </motion.g>
             )}
 
-            {/* Smooth Reactive Lip-Sync Mouth */}
+            {/* Smooth Reactive Lip-Sync / Party Smile Mouth */}
             {isSpeaking ? (
               <g>
                 <motion.ellipse
@@ -345,7 +447,7 @@ export function LunoVoiceMascot({
                   rx="9.5"
                   fill="#18181B"
                   animate={{ ry: [3, 9.5, 4, 10.5, 2.8, 8.5, 3] }}
-                  transition={{ duration: 0.38, repeat: Infinity, ease: "easeInOut" }}
+                  transition={{ duration: 0.34, repeat: Infinity, ease: "easeInOut" }}
                 />
                 <motion.ellipse
                   cx="70"
@@ -353,17 +455,22 @@ export function LunoVoiceMascot({
                   rx="5"
                   fill="#F08A95"
                   animate={{ ry: [1, 3, 1.5, 3.4, 1] }}
-                  transition={{ duration: 0.38, repeat: Infinity, ease: "easeInOut" }}
+                  transition={{ duration: 0.34, repeat: Infinity, ease: "easeInOut" }}
                 />
+              </g>
+            ) : isDancing ? (
+              <g>
+                <path d="M56 72 Q70 88 84 72 Z" fill="#18181B" />
+                <ellipse cx="70" cy="79" rx="6" ry="2.8" fill="#F08A95" />
               </g>
             ) : isListening ? (
               <motion.circle
                 cx="70"
                 cy="75"
-                r="4.8"
+                r={4.5 + Math.min(3.2, micLevel * 6)}
                 fill="#18181B"
-                animate={{ r: [4, 5.8, 4] }}
-                transition={{ duration: 0.72, repeat: Infinity, ease: "easeInOut" }}
+                animate={{ r: [4.2, 5.8 + Math.min(2.5, micLevel * 5), 4.2] }}
+                transition={{ duration: 0.55, repeat: Infinity, ease: "easeInOut" }}
               />
             ) : isThinking ? (
               <path d="M64 76 Q70 72 76 76" stroke="#18181B" strokeWidth="3.6" strokeLinecap="round" fill="none" />
