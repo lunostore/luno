@@ -14,6 +14,43 @@ import type { Product } from "@/types/product";
 
 export const dynamic = "force-dynamic";
 
+// ── Fast 60-second in-memory store cache (eliminates 4 Firestore round-trips per voice turn!) ──
+interface CachedStoreData {
+  products: Product[];
+  categories: Array<{ name: string }>;
+  shippingSummary: string;
+  vodafoneCashEnabled: boolean;
+  instapayEnabled: boolean;
+  expiresAt: number;
+}
+let storeCache: CachedStoreData | null = null;
+
+async function getCachedStoreData(): Promise<CachedStoreData> {
+  if (storeCache && Date.now() < storeCache.expiresAt) {
+    return storeCache;
+  }
+  const [products, categories, shippingRates, siteSettings] = await Promise.all([
+    getProducts().catch(() => [] as Product[]),
+    getCategories().catch(() => []),
+    getShippingRates().catch(() => []),
+    getSiteSettings().catch(() => null),
+  ]);
+  const shippingSummary = shippingRates
+    .filter((r) => r.active)
+    .slice(0, 10)
+    .map((r) => `${r.nameAr} ${r.price} ج.م`)
+    .join("، ");
+  storeCache = {
+    products,
+    categories,
+    shippingSummary,
+    vodafoneCashEnabled: siteSettings?.vodafoneCashEnabled !== false,
+    instapayEnabled: siteSettings?.instapayEnabled !== false,
+    expiresAt: Date.now() + 60_000,
+  };
+  return storeCache;
+}
+
 export type VoiceAction =
   | {
       type: "filter_products";
@@ -257,8 +294,8 @@ function runLocalEgyptianNlu(
     const weightStr = merged.weightKg ? `بوزنك ${merged.weightKg} كيلو` : `بطولك ${merged.heightCm} سنتي`;
     return {
       reply: recSize
-        ? `${weightStr}، مقاسك المناسب هو ${recSize}. تحب أضيفه للسلة؟`
-        : `تمام حفظت مقاساتك! قولي أي قطعة عاجباك وهقولك مقاسك المظبوط فيها فوراً.`,
+        ? `${weightStr} مقاسك ${recSize}، تحب أضيفه للسلة؟`
+        : `حفظت مقاساتك! قولي أي قطعة تعجبك.`,
       mood: "happy",
       actions,
       provider: "Luno Local NLU",
@@ -269,14 +306,14 @@ function runLocalEgyptianNlu(
   if (/كمل الطلب|اكمل الطلب|شيك اوت|الشيك اوت|ادفع|الدفع|اطلب الان|اتمام الطلب|checkout/.test(q)) {
     if (!ctx.cartItems || ctx.cartItems.length === 0) {
       return {
-        reply: "السلة فاضية حالياً! قولي تحب تشوف إيه من منتجات لونو ونضيفه سوا الأول.",
+        reply: "السلة فاضية! قولي تحب تشوف إيه الأول؟",
         mood: "calm",
         actions: [],
         provider: "Luno Local NLU",
       };
     }
     return {
-      reply: "حاضر! هحولك دلوقتي لصفحة إتمام الطلب عشان تدخل بياناتك وتأكد الأوردر.",
+      reply: "حاضر! هوديك لصفحة إتمام الطلب حالاً.",
       mood: "excited",
       actions: [{ type: "go_to_checkout" }],
       provider: "Luno Local NLU",
@@ -319,11 +356,11 @@ function runLocalEgyptianNlu(
     const newCount = (ctx.cartItems?.reduce((s, i) => s + i.quantity, 0) || 0) + 1;
     const upsell =
       ctx.bundleEnabled && ctx.bundleQty && ctx.discountPerBundle && newCount === ctx.bundleQty - 1
-        ? ` وخلي بالك لو ضفت قطعة كمان هتاخد خصم ${ctx.discountPerBundle} جنيه تلقائي!`
+        ? ` لو ضفت قطعة كمان تاخد خصم ${ctx.discountPerBundle} جنيه!`
         : "";
 
     return {
-      reply: `تمت إضافة ${target.name} مقاس ${chosenSize} للسلة!${upsell} تحب تشوف حاجة تانية ولا نروح للسلة؟`,
+      reply: `ضفته للسلة مقاس ${chosenSize}!${upsell} تحب تشوف حاجة تانية؟`,
       mood: "excited",
       actions,
       provider: "Luno Local NLU",
@@ -335,22 +372,22 @@ function runLocalEgyptianNlu(
     const items = ctx.cartItems || [];
     if (items.length === 0) {
       return {
-        reply: "السلة فاضية حالياً. تحب أوريك أحدث تشكيلة عندنا في لونو ستور؟",
+        reply: "السلة فاضية دلوقتي، تحب أوريك أحدث تشكيلة؟",
         mood: "calm",
         actions: [{ type: "open_cart" }],
         provider: "Luno Local NLU",
       };
     }
 
-    const names = items.map((i) => `${i.name} مقاس ${i.size}`).join("، و");
+    const names = items.map((i) => `${i.name}`).join("، و");
     const totalAfter = Math.max(0, (ctx.cartTotal || 0) - (ctx.bundleDiscount || 0));
     const discountNote =
       ctx.bundleDiscount && ctx.bundleDiscount > 0
-        ? ` بعد خصم العرض ${ctx.bundleDiscount} جنيه`
+        ? ` بعد خصم ${ctx.bundleDiscount} جنيه`
         : "";
 
     return {
-      reply: `السلة فيها ${names}، والإجمالي ${totalAfter} جنيه${discountNote}. تحب نكمل الطلب دلوقتي؟`,
+      reply: `السلة فيها ${names}، الإجمالي ${totalAfter} جنيه${discountNote}. نكمل الطلب؟`,
       mood: "happy",
       actions: [{ type: "open_cart" }],
       provider: "Luno Local NLU",
@@ -360,7 +397,7 @@ function runLocalEgyptianNlu(
   // 6. Shipping / Delivery Inquiry
   if (/الشحن|التوصيل|مصاريف|محافظه|محافظات|القاهره|الجيزه|اسكندريه|shipping/.test(q)) {
     return {
-      reply: `الشحن متاح لكل محافظات مصر من الباب للباب خلال 2 لـ 5 أيام عمل، ${shippingSummary || "وأسعار الشحن بتبدأ من 55 جنيه للقاهرة والجيزة"}. تحب أوريك منتجاتنا؟`,
+      reply: `الشحن لكل المحافظات من 55 جنيه خلال يومين لخمس أيام. تحب أوريك المنتجات؟`,
       mood: "happy",
       actions: [],
       provider: "Luno Local NLU",
@@ -370,7 +407,7 @@ function runLocalEgyptianNlu(
   // 7. Reviews / Contact / About / All Products
   if (/تقييم|اراء|العملاء|ريفيو|reviews/.test(q)) {
     return {
-      reply: "حاضر، هفتحلك صفحة آراء وتقييمات عملاء لونو ستور دلوقتي.",
+      reply: "حاضر، دي آراء عملاء Luno Store!",
       mood: "happy",
       actions: [{ type: "open_page", path: "/reviews" }],
       provider: "Luno Local NLU",
@@ -379,7 +416,7 @@ function runLocalEgyptianNlu(
 
   if (/كل المنتجات|اعرض الكل|رجع كل|جميع المنتجات|الغاء الفلتر|all products/.test(q)) {
     return {
-      reply: "حاضر، دي كل تشكيلة منتجات لونو ستور المتاحة حالياً.",
+      reply: "دي كل تشكيلة Luno Store!",
       mood: "happy",
       actions: [{ type: "filter_products", clear: true }],
       provider: "Luno Local NLU",
@@ -415,11 +452,11 @@ function runLocalEgyptianNlu(
     });
 
     const sizeHint = recSize
-      ? ` وبما إن وزنك ${profile.weightKg || ""} مقاسك المناسب فيه هيكون ${recSize}. تحب أضيفه للسلة؟`
-      : ` وسعره ${price} جنيه. قولي طولك ووزنك لو تحب أختارلك المقاس المظبوط!`;
+      ? `، مقاسك فيه ${recSize}. تحب أضيفه للسلة؟`
+      : ` وسعره ${price} جنيه. قولي طولك ووزنك أختارلك المقاس!`;
 
     return {
-      reply: `ده ${p.name}${sizeHint}`.replace("وزنك  ", "مقاساتك محفوظة عندي، "),
+      reply: `ده ${p.name}${sizeHint}`,
       mood: "happy",
       actions,
       provider: "Luno Local NLU",
@@ -441,8 +478,8 @@ function runLocalEgyptianNlu(
 
     return {
       reply: matchedCat
-        ? `حاضر، دي تشكيلة ${matchedCat.label} اللي عندنا في لونو ستور${maxPrice ? ` تحت ${maxPrice} جنيه` : ""}. أي قطعة تعجبك قولي أفتحها لك فوراً!`
-        : `دي المنتجات المتاحة تحت ${maxPrice} جنيه. قولي إيه اللي عجبك فيها!`,
+        ? `دي ${matchedCat.label} اللي عندنا${maxPrice ? ` تحت ${maxPrice} جنيه` : ""}، أي واحد يعجبك قولي!`
+        : `دي المنتجات تحت ${maxPrice} جنيه، قولي إيه اللي عجبك!`,
       mood: "happy",
       actions,
       provider: "Luno Local NLU",
@@ -460,7 +497,7 @@ function runLocalEgyptianNlu(
       size: recSize || undefined,
     });
     return {
-      reply: `فتحتلك ${p.name} بسعر ${getEffectivePrice(p)} جنيه.${recSize ? ` ومقاسك المناسب فيه ${recSize}، تحب أضيفه للسلة؟` : " تحب تعرف مقاسك المناسب فيه أو نضيفه للسلة؟"}`,
+      reply: `ده ${p.name} بـ ${getEffectivePrice(p)} جنيه.${recSize ? ` مقاسك فيه ${recSize}، أضيفه للسلة؟` : " تحب أضيفه للسلة؟"}`,
       mood: "happy",
       actions,
       provider: "Luno Local NLU",
@@ -470,8 +507,8 @@ function runLocalEgyptianNlu(
   // Greeting / General help
   return {
     reply: isFemale
-      ? "أهلاً بيك في لونو ستور! أنا مساعدتك الصوتية الذكية. قولي بتدور على تيشيرت ولا هودي ولا بنطلون، أو قولي طولك ووزنك وأنا أختارلك المقاس وأضيفه للسلة!"
-      : "أهلاً بيك في لونو ستور! أنا مساعدك الصوتي الذكي. قولي بتدور على تيشيرت ولا هودي ولا بنطلون، أو قولي طولك ووزنك وأنا أختارلك المقاس وأضيفه للسلة!",
+      ? "أهلاً بيك في Luno Store! قولي بتدور على إيه وأنا أفتحهولك فوراً."
+      : "أهلاً بيك في Luno Store! قولي بتدور على إيه وأنا أفتحهولك فوراً.",
     mood: "happy",
     actions: [],
     provider: "Luno Local NLU",
@@ -490,19 +527,14 @@ export async function POST(req: Request) {
     const lastUserMessage = [...messages].reverse().find((m) => m.role === "user")?.content || "";
     const isFemale = ctx.voiceGender !== "male";
 
-    // Fetch live store data from Firestore
-    const [products, categories, shippingRates, siteSettings] = await Promise.all([
-      getProducts().catch(() => [] as Product[]),
-      getCategories().catch(() => []),
-      getShippingRates().catch(() => []),
-      getSiteSettings().catch(() => null),
-    ]);
-
-    const shippingSummary = shippingRates
-      .filter((r) => r.active)
-      .slice(0, 10)
-      .map((r) => `${r.nameAr} ${r.price} ج.م`)
-      .join("، ");
+    // Fast cached store data (0ms hit within 60s TTL!)
+    const {
+      products,
+      categories,
+      shippingSummary,
+      vodafoneCashEnabled,
+      instapayEnabled,
+    } = await getCachedStoreData();
 
     const geminiKey = process.env.GEMINI_API_KEY;
     const groqKey = process.env.GROQ_API_KEY || process.env.GROK_API_KEY;
@@ -564,7 +596,7 @@ export async function POST(req: Request) {
 - عرض الحزم: ${ctx.bundleEnabled ? `اشتري ${ctx.bundleQty} قطع واخصم ${ctx.discountPerBundle} ج.م` : "غير مفعل"}
 - الأقسام: ${categories.map((c) => c.name).join("، ") || "عام"}
 - الشحن: ${shippingSummary || "يبدأ من 55 ج.م"}
-- الدفع: الدفع عند الاستلام${siteSettings?.vodafoneCashEnabled !== false ? "، فودافون كاش" : ""}${siteSettings?.instapayEnabled !== false ? "، انستاباي" : ""}
+- الدفع: الدفع عند الاستلام${vodafoneCashEnabled ? "، فودافون كاش" : ""}${instapayEnabled ? "، انستاباي" : ""}
 - الكتالوج الحي للمنتجات:
 ${JSON.stringify(catalogJson)}`;
 

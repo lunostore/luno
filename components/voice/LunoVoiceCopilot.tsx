@@ -18,7 +18,11 @@ import {
   CheckCircle2,
 } from "lucide-react";
 import { toast } from "sonner";
-import { LunoVoiceMascot, type MascotState } from "./LunoVoiceMascot";
+import {
+  LunoVoiceMascot,
+  type MascotState,
+  type MascotLookDir,
+} from "./LunoVoiceMascot";
 import { useCart } from "@/features/cart/CartProvider";
 import { useProductModal } from "@/features/product-modal/ProductModalProvider";
 import { useBundleDiscount } from "@/hooks/useBundleDiscount";
@@ -45,6 +49,8 @@ interface VoiceMessage {
   content: string;
   actionBadge?: string;
 }
+
+type StageZone = "dock" | "browse" | "product" | "cart" | "checkout";
 
 interface SpeechRecognitionAlternativeLike {
   transcript: string;
@@ -85,6 +91,7 @@ interface SpeechRecognitionInstance {
 type SpeechRecognitionCtor = new () => SpeechRecognitionInstance;
 
 const VOICE_GENDER_KEY = "luno_voice_copilot_gender_v1";
+const GREETING_TEXT = "أهلاً بيك في Luno Store، تحب أجيبلك إيه؟";
 
 const QUICK_SUGGESTIONS = [
   "وريني الهوديز اللي عندكم",
@@ -102,6 +109,36 @@ function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   return w.SpeechRecognition || w.webkitSpeechRecognition || null;
 }
 
+/** Live 5-Bar Voice Equalizer shown inside the floating pill while speaking or listening */
+function VoiceEqualizer({ active, mode }: { active: boolean; mode: "speaking" | "listening" }) {
+  const heights = mode === "speaking" ? [14, 22, 18, 24, 12] : [10, 16, 12, 18, 10];
+  return (
+    <div className="inline-flex items-center gap-[3px] h-5 px-1" aria-hidden="true">
+      {heights.map((maxH, idx) => (
+        <motion.span
+          key={idx}
+          className={`w-[3px] rounded-full ${
+            mode === "listening"
+              ? "bg-emerald-500"
+              : "bg-zinc-900 dark:bg-[#D4B886]"
+          }`}
+          animate={
+            active
+              ? { height: [4, maxH, 6, maxH * 0.7, 4] }
+              : { height: 4 }
+          }
+          transition={{
+            duration: 0.42 + idx * 0.06,
+            repeat: Infinity,
+            ease: "easeInOut",
+            delay: idx * 0.05,
+          }}
+        />
+      ))}
+    </div>
+  );
+}
+
 export function LunoVoiceCopilot() {
   const router = useRouter();
   const pathname = usePathname();
@@ -111,12 +148,17 @@ export function LunoVoiceCopilot() {
 
   const [viewMode, setViewMode] = useState<"closed" | "expanded" | "mini">("closed");
   const [mascotState, setMascotState] = useState<MascotState>("idle");
+  const [stageZone, setStageZone] = useState<StageZone>("dock");
+  const [lookDir, setLookDir] = useState<MascotLookDir>("center");
+  const [actionPulse, setActionPulse] = useState(0);
+  const [isMobile, setIsMobile] = useState(false);
+
   const [voiceGender, setVoiceGender] = useState<"female" | "male">("female");
   const [isMuted, setIsMuted] = useState(false);
   const [isVoiceSessionActive, setIsVoiceSessionActive] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState("");
   const [inputText, setInputText] = useState("");
-  const [liveSubtitle, setLiveSubtitle] = useState("أهلاً بيك في لونو ستور، تحب أجيبلك إيه؟");
+  const [liveSubtitle, setLiveSubtitle] = useState(GREETING_TEXT);
   const [lastActionBadge, setLastActionBadge] = useState<string | null>(null);
   const [bodyProfile, setBodyProfile] = useState<BodyProfile>({});
   const [products, setProducts] = useState<Product[]>([]);
@@ -127,21 +169,20 @@ export function LunoVoiceCopilot() {
     {
       id: "init-welcome",
       role: "assistant",
-      content: "أهلاً بيك في لونو ستور، تحب أجيبلك إيه؟",
+      content: GREETING_TEXT,
     },
   ]);
 
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const audioUrlRef = useRef<string | null>(null);
   const ttsAbortRef = useRef<AbortController | null>(null);
+  const clientTtsCacheRef = useRef<Map<string, string>>(new Map());
   const voiceSessionRef = useRef(false);
   const isMutedRef = useRef(false);
   const isProcessingRef = useRef(false);
   const messagesRef = useRef<VoiceMessage[]>(messages);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // Sync refs with latest state
   useEffect(() => {
     messagesRef.current = messages;
   }, [messages]);
@@ -153,6 +194,15 @@ export function LunoVoiceCopilot() {
   useEffect(() => {
     isMutedRef.current = isMuted;
   }, [isMuted]);
+
+  // Viewport detection for safe screen-roaming coordinates on Mobile vs Desktop
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const updateSize = () => setIsMobile(window.innerWidth < 768);
+    updateSize();
+    window.addEventListener("resize", updateSize);
+    return () => window.removeEventListener("resize", updateSize);
+  }, []);
 
   // Load persisted voice gender & body profile + check SpeechRecognition support
   useEffect(() => {
@@ -169,6 +219,32 @@ export function LunoVoiceCopilot() {
     }
   }, []);
 
+  // Pre-warm & cache the greeting WAV in background so first voice click plays in 0ms!
+  useEffect(() => {
+    const key = `${voiceGender}:${GREETING_TEXT}`;
+    if (clientTtsCacheRef.current.has(key)) return;
+
+    const timer = setTimeout(() => {
+      fetch("/api/voice-tts", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: GREETING_TEXT, gender: voiceGender }),
+      })
+        .then((res) => (res.ok ? res.blob() : null))
+        .then((blob) => {
+          if (blob && blob.size > 1000) {
+            const url = URL.createObjectURL(blob);
+            clientTtsCacheRef.current.set(key, url);
+          }
+        })
+        .catch(() => {
+          // silent background prewarm
+        });
+    }, 1200);
+
+    return () => clearTimeout(timer);
+  }, [voiceGender]);
+
   // Subscribe to live Firestore products for instant local add-to-cart & matching
   useEffect(() => {
     const unsub = subscribeToProducts((list) => {
@@ -183,6 +259,12 @@ export function LunoVoiceCopilot() {
     }
   }, [messages, viewMode, interimTranscript]);
 
+  const moveMascotToStage = useCallback((zone: StageZone, dir: MascotLookDir = "right") => {
+    setStageZone(zone);
+    setLookDir(dir);
+    setActionPulse((p) => p + 1);
+  }, []);
+
   const toggleVoiceGender = useCallback(() => {
     setVoiceGender((prev) => {
       const next = prev === "female" ? "male" : "female";
@@ -191,7 +273,7 @@ export function LunoVoiceCopilot() {
       } catch {
         // ignore
       }
-      toast.success(next === "female" ? "تم التبديل للصوت الأنثوي المصري" : "تم التبديل للصوت الذكوري");
+      toast.success(next === "female" ? "تم التبديل للصوت الأنثوي المصري" : "تم التبديل للصوت الذكوري المصري");
       return next;
     });
   }, []);
@@ -212,10 +294,6 @@ export function LunoVoiceCopilot() {
         // ignore
       }
       audioRef.current = null;
-    }
-    if (audioUrlRef.current) {
-      URL.revokeObjectURL(audioUrlRef.current);
-      audioUrlRef.current = null;
     }
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       try {
@@ -243,13 +321,16 @@ export function LunoVoiceCopilot() {
 
   // Cleanup everything on unmount
   useEffect(() => {
+    const cacheMap = clientTtsCacheRef.current;
     return () => {
       stopAudioPlayback();
       stopListening();
+      cacheMap.forEach((u) => URL.revokeObjectURL(u));
+      cacheMap.clear();
     };
   }, [stopAudioPlayback, stopListening]);
 
-  // Speak with browser Web Speech Synthesis as fallback
+  // Browser Web Speech fallback only if TTS server is unreachable
   const speakWithBrowserFallback = useCallback(
     (text: string, gender: "female" | "male", onFinished: () => void) => {
       if (typeof window === "undefined" || !("speechSynthesis" in window)) {
@@ -261,19 +342,13 @@ export function LunoVoiceCopilot() {
         const utter = new SpeechSynthesisUtterance(text);
         const voices = window.speechSynthesis.getVoices();
         const arVoices = voices.filter((v) => v.lang.toLowerCase().startsWith("ar"));
-
         if (arVoices.length > 0) {
-          const preferred =
-            gender === "female"
-              ? arVoices.find((v) => /salma|hoda|fatima|female|naayf|mariam|ar-eg/i.test(v.name + v.lang)) || arVoices[0]
-              : arVoices.find((v) => /shakir|hamed|tarik|maged|male|hamdan|taim/i.test(v.name)) || arVoices[0];
-          utter.voice = preferred;
-          utter.lang = preferred.lang;
+          utter.voice = arVoices[0];
+          utter.lang = arVoices[0].lang;
         } else {
           utter.lang = "ar-EG";
         }
-
-        utter.rate = 1.04;
+        utter.rate = 1.15;
         utter.pitch = gender === "female" ? 1.08 : 0.92;
         utter.onend = () => onFinished();
         utter.onerror = () => onFinished();
@@ -285,7 +360,7 @@ export function LunoVoiceCopilot() {
     []
   );
 
-  // Speak text using FREE Neural Egyptian TTS API (/api/voice-tts) with browser fallback
+  // Ultra-fast Egyptian Neural TTS with instant client RAM cache + snappy 1.06x playback
   const speakText = useCallback(
     async (text: string, gender: "female" | "male", onFinished?: () => void) => {
       const done = () => {
@@ -300,6 +375,33 @@ export function LunoVoiceCopilot() {
 
       stopAudioPlayback();
       setMascotState("speaking");
+
+      const cacheKey = `${gender}:${text.trim()}`;
+      const playUrl = async (url: string) => {
+        const audio = new Audio(url);
+        audio.playbackRate = 1.06;
+        audioRef.current = audio;
+        audio.onended = () => {
+          audioRef.current = null;
+          done();
+        };
+        audio.onerror = () => {
+          audioRef.current = null;
+          speakWithBrowserFallback(text, gender, done);
+        };
+        await audio.play();
+      };
+
+      // Instant 0ms hit from client memory cache!
+      const cachedUrl = clientTtsCacheRef.current.get(cacheKey);
+      if (cachedUrl) {
+        try {
+          await playUrl(cachedUrl);
+          return;
+        } catch {
+          // fall through to fresh fetch
+        }
+      }
 
       const controller = new AbortController();
       ttsAbortRef.current = controller;
@@ -320,30 +422,18 @@ export function LunoVoiceCopilot() {
         if (controller.signal.aborted) return;
 
         const url = URL.createObjectURL(blob);
-        audioUrlRef.current = url;
-
-        const audio = new Audio(url);
-        audioRef.current = audio;
-
-        audio.onended = () => {
-          if (audioUrlRef.current === url) {
-            URL.revokeObjectURL(url);
-            audioUrlRef.current = null;
+        // Keep last 30 replies in instant memory cache
+        if (clientTtsCacheRef.current.size >= 30) {
+          const oldest = clientTtsCacheRef.current.keys().next().value;
+          if (oldest) {
+            const oldUrl = clientTtsCacheRef.current.get(oldest);
+            if (oldUrl) URL.revokeObjectURL(oldUrl);
+            clientTtsCacheRef.current.delete(oldest);
           }
-          audioRef.current = null;
-          done();
-        };
+        }
+        clientTtsCacheRef.current.set(cacheKey, url);
 
-        audio.onerror = () => {
-          if (audioUrlRef.current === url) {
-            URL.revokeObjectURL(url);
-            audioUrlRef.current = null;
-          }
-          audioRef.current = null;
-          speakWithBrowserFallback(text, gender, done);
-        };
-
-        await audio.play();
+        await playUrl(url);
       } catch (err: unknown) {
         if (err instanceof Error && err.name === "AbortError") {
           return;
@@ -354,7 +444,7 @@ export function LunoVoiceCopilot() {
     [stopAudioPlayback, speakWithBrowserFallback]
   );
 
-  // Execute storefront control actions returned by AI Voice Agent
+  // Execute storefront control actions + fly the Mascot smoothly to match every action!
   const executeStoreActions = useCallback(
     async (actions: VoiceAction[]): Promise<{ paused: boolean; badge?: string }> => {
       let paused = false;
@@ -366,6 +456,7 @@ export function LunoVoiceCopilot() {
             paused = true;
             setIsVoiceSessionActive(false);
             voiceSessionRef.current = false;
+            moveMascotToStage("dock", "center");
             badge = "تم إيقاف الاستماع مؤقتاً";
             break;
           }
@@ -376,11 +467,12 @@ export function LunoVoiceCopilot() {
               weightKg: action.weightKg,
             });
             setBodyProfile(updated);
+            setActionPulse((p) => p + 1);
             const parts = [
               updated.heightCm ? `${updated.heightCm} سم` : null,
               updated.weightKg ? `${updated.weightKg} كجم` : null,
             ].filter(Boolean);
-            badge = `تم حفظ مقاسك (${parts.join(" • ")})`;
+            badge = `مقاسك محفوظ (${parts.join(" • ")})`;
             break;
           }
 
@@ -398,7 +490,7 @@ export function LunoVoiceCopilot() {
                   label: action.label,
                   clear: action.clear,
                 });
-              }, 350);
+              }, 260);
             } else {
               dispatchFilterProducts({
                 query: action.query,
@@ -410,6 +502,7 @@ export function LunoVoiceCopilot() {
               });
             }
             setViewMode("mini");
+            moveMascotToStage(action.clear ? "dock" : "browse", "right");
             badge = action.clear ? "عرض جميع المنتجات" : action.label || "تم تصفية المنتجات";
             break;
           }
@@ -418,6 +511,7 @@ export function LunoVoiceCopilot() {
             closeCart();
             openProduct(action.productId);
             setViewMode("mini");
+            moveMascotToStage("product", "right");
             if (action.colorName || action.size) {
               setTimeout(() => {
                 dispatchSelectVariant({
@@ -425,7 +519,7 @@ export function LunoVoiceCopilot() {
                   colorName: action.colorName,
                   size: action.size,
                 });
-              }, 420);
+              }, 340);
             }
             logChatEvent("product_recommended", { productId: action.productId });
             badge = action.size ? `فتح المنتج • مقاس ${action.size}` : "تم فتح المنتج";
@@ -438,6 +532,7 @@ export function LunoVoiceCopilot() {
               colorName: action.colorName,
               size: action.size,
             });
+            setActionPulse((p) => p + 1);
             badge = action.size ? `تم اختيار المقاس ${action.size}` : "تم تحديث الخيار";
             break;
           }
@@ -486,6 +581,7 @@ export function LunoVoiceCopilot() {
                 selectedColor: colorObj.name,
                 selectedSize: chosenSize,
               });
+              moveMascotToStage("cart", "up");
               badge = `أُضيف للسلة (${chosenSize})`;
             }
             break;
@@ -495,6 +591,7 @@ export function LunoVoiceCopilot() {
             closeProduct();
             openCart();
             setViewMode("mini");
+            moveMascotToStage("cart", "right");
             badge = "تم فتح السلة";
             break;
           }
@@ -504,6 +601,7 @@ export function LunoVoiceCopilot() {
             closeCart();
             router.push("/checkout");
             setViewMode("mini");
+            moveMascotToStage("checkout", "up");
             badge = "الانتقال لإتمام الطلب";
             break;
           }
@@ -514,6 +612,7 @@ export function LunoVoiceCopilot() {
             if (action.path && action.path.startsWith("/")) {
               router.push(action.path);
               setViewMode("mini");
+              moveMascotToStage("browse", "up");
               badge = "تم فتح الصفحة";
             }
             break;
@@ -533,10 +632,10 @@ export function LunoVoiceCopilot() {
       addItem,
       openCart,
       closeCart,
+      moveMascotToStage,
     ]
   );
 
-  // Forward reference for starting speech recognition after TTS completes
   const startListeningRef = useRef<() => void>(() => {});
 
   // Core send message handler (works for both Voice transcript & Typed input)
@@ -595,10 +694,10 @@ export function LunoVoiceCopilot() {
         });
 
         const data = (await res.json()) as VoiceAgentResponse;
-        const replyText = data.reply || "أهلاً بيك في لونو ستور، إزاي أقدر أساعدك؟";
+        const replyText = data.reply || GREETING_TEXT;
         const actions = Array.isArray(data.actions) ? data.actions : [];
 
-        // Execute live storefront actions IMMEDIATELY alongside voice response
+        // Execute live storefront actions & fly mascot IMMEDIATELY (0ms wait!)
         const { paused, badge } = await executeStoreActions(actions);
         if (badge) setLastActionBadge(badge);
 
@@ -613,21 +712,21 @@ export function LunoVoiceCopilot() {
 
         isProcessingRef.current = false;
 
-        // Speak response aloud, then auto-resume listening if in hands-free voice session
+        // Speak response aloud, then hand off back to mic almost instantaneously (40ms!)
         await speakText(replyText, voiceGender, () => {
           if (!paused && (fromVoice || voiceSessionRef.current)) {
             setTimeout(() => {
               if (voiceSessionRef.current && !isProcessingRef.current) {
                 startListeningRef.current();
               }
-            }, 260);
+            }, 40);
           } else {
             setMascotState(data.mood === "excited" ? "excited" : "idle");
           }
         });
       } catch {
         isProcessingRef.current = false;
-        const fallbackText = "حصلت مشكلة مؤقتة في الاتصال، ممكن تحاول تاني؟";
+        const fallbackText = "حصلت مشكلة بسيطة، ممكن تعيد كلامك؟";
         setLiveSubtitle(fallbackText);
         setMascotState("calm");
       }
@@ -649,7 +748,7 @@ export function LunoVoiceCopilot() {
     ]
   );
 
-  // Start single-turn SpeechRecognition (auto-loops hands-free via speakText onFinished)
+  // Start SpeechRecognition (auto-loops hands-free via speakText onFinished)
   const startListening = useCallback(() => {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
@@ -672,6 +771,7 @@ export function LunoVoiceCopilot() {
 
     recognition.onstart = () => {
       setMascotState("listening");
+      setLookDir("center");
       setInterimTranscript("");
     };
 
@@ -699,7 +799,6 @@ export function LunoVoiceCopilot() {
         voiceSessionRef.current = false;
         setMascotState("idle");
       } else if (event.error === "no-speech") {
-        // Gentle idle without nagging
         setMascotState("idle");
         setIsVoiceSessionActive(false);
         voiceSessionRef.current = false;
@@ -729,9 +828,9 @@ export function LunoVoiceCopilot() {
     startListeningRef.current = startListening;
   }, [startListening]);
 
-  // Primary "Tap to Talk" / Barge-In trigger
+  // Primary "Tap to Talk" / Instant Barge-In trigger
   const handleToggleVoiceCall = useCallback(() => {
-    // If assistant is currently speaking -> instant Barge-In: stop speaking and listen!
+    // If assistant is currently speaking -> instant Barge-In!
     if (mascotState === "speaking") {
       stopAudioPlayback();
       setIsVoiceSessionActive(true);
@@ -749,17 +848,17 @@ export function LunoVoiceCopilot() {
       return;
     }
 
-    // Start hands-free voice call mode + collapse to signature compact bubble
+    // Start hands-free voice call mode + collapse to compact roaming pill
     setIsVoiceSessionActive(true);
     voiceSessionRef.current = true;
     setViewMode("mini");
+    moveMascotToStage("browse", "right");
     logChatEvent("chat_started");
 
     if (!hasGreeted) {
       setHasGreeted(true);
-      const greeting = "أهلاً بيك في لونو ستور، تحب أجيبلك إيه؟";
-      setLiveSubtitle(greeting);
-      void speakText(greeting, voiceGender, () => {
+      setLiveSubtitle(GREETING_TEXT);
+      void speakText(GREETING_TEXT, voiceGender, () => {
         if (voiceSessionRef.current) {
           startListening();
         }
@@ -775,6 +874,7 @@ export function LunoVoiceCopilot() {
     stopListening,
     speakText,
     startListening,
+    moveMascotToStage,
   ]);
 
   const handleCloseAll = useCallback(() => {
@@ -783,6 +883,8 @@ export function LunoVoiceCopilot() {
     setIsVoiceSessionActive(false);
     voiceSessionRef.current = false;
     setMascotState("idle");
+    setStageZone("dock");
+    setLookDir("center");
     setViewMode("closed");
   }, [stopAudioPlayback, stopListening]);
 
@@ -792,17 +894,52 @@ export function LunoVoiceCopilot() {
     setIsVoiceSessionActive(false);
     voiceSessionRef.current = false;
     setMascotState("idle");
+    setStageZone("dock");
+    setLookDir("center");
     setLastActionBadge(null);
-    setLiveSubtitle("أهلاً بيك في لونو ستور، تحب أجيبلك إيه؟");
+    setLiveSubtitle(GREETING_TEXT);
     setMessages([
       {
         id: "init-welcome",
         role: "assistant",
-        content: "أهلاً بيك في لونو ستور، تحب أجيبلك إيه؟",
+        content: GREETING_TEXT,
       },
     ]);
     dispatchFilterProducts({ clear: true });
   }, [stopAudioPlayback, stopListening]);
+
+  // Dynamic GPU-accelerated viewport roaming coordinates (only active in Mini roaming mode!)
+  const getRoamingOffset = () => {
+    if (viewMode !== "mini") return { x: 0, y: 0 };
+    if (isMobile) {
+      switch (stageZone) {
+        case "browse":
+          return { x: 16, y: -52 };
+        case "product":
+          return { x: 12, y: -74 };
+        case "cart":
+          return { x: 10, y: -60 };
+        case "checkout":
+          return { x: 0, y: -32 };
+        default:
+          return { x: 0, y: 0 };
+      }
+    }
+    switch (stageZone) {
+      case "browse":
+        return { x: 240, y: -96 };
+      case "product":
+        return { x: 42, y: -185 };
+      case "cart":
+        return { x: 96, y: -135 };
+      case "checkout":
+        return { x: 0, y: -48 };
+      default:
+        return { x: 0, y: 0 };
+    }
+  };
+
+  const targetOffset = getRoamingOffset();
 
   const statusLabel =
     mascotState === "listening"
@@ -816,40 +953,55 @@ export function LunoVoiceCopilot() {
             : "مساعد لونو الصوتي";
 
   return (
-    <div className="fixed bottom-5 left-4 sm:bottom-6 sm:left-6 z-[10050] select-none pointer-events-none flex flex-col items-start gap-2.5">
-      {/* ── STATE 3: COMPACT CO-BROWSING FLOATING PILL (MINI MODE) ── */}
+    <motion.div
+      drag={viewMode === "mini"}
+      dragMomentum={false}
+      dragElastic={0.12}
+      animate={{
+        x: targetOffset.x,
+        y: targetOffset.y,
+      }}
+      transition={{
+        type: "spring",
+        stiffness: 200,
+        damping: 20,
+        mass: 0.72,
+      }}
+      className="fixed bottom-5 left-4 sm:bottom-6 sm:left-6 z-[10050] select-none pointer-events-none flex flex-col items-start gap-2.5 will-change-transform"
+    >
+      {/* ── STATE 3: COMPACT ROAMING CO-BROWSING FLOATING PILL (MINI MODE) ── */}
       <AnimatePresence>
         {viewMode === "mini" && (
           <motion.div
             key="luno-voice-mini"
             dir="rtl"
-            initial={{ opacity: 0, y: 14, scale: 0.94 }}
+            initial={{ opacity: 0, y: 16, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 10, scale: 0.94 }}
-            transition={{ type: "spring", stiffness: 360, damping: 28 }}
-            className="pointer-events-auto w-[285px] sm:w-[325px] rounded-2xl bg-white/95 dark:bg-zinc-950/95 backdrop-blur-2xl border border-zinc-200/90 dark:border-zinc-800 shadow-[0_18px_45px_rgba(0,0,0,0.22)] p-3.5 text-right"
+            exit={{ opacity: 0, y: 10, scale: 0.9 }}
+            transition={{ type: "spring", stiffness: 380, damping: 26 }}
+            className="pointer-events-auto w-[285px] sm:w-[325px] rounded-2xl bg-white/95 dark:bg-zinc-950/95 backdrop-blur-2xl border border-zinc-200/90 dark:border-zinc-800 shadow-[0_20px_50px_rgba(0,0,0,0.24)] p-3.5 text-right cursor-grab active:cursor-grabbing"
           >
-            {/* Mini Top Status & Controls */}
+            {/* Mini Top Status & Live Equalizer */}
             <div className="flex items-center justify-between gap-2 mb-2">
               <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                    mascotState === "listening"
-                      ? "bg-emerald-500 animate-pulse"
-                      : mascotState === "speaking"
-                        ? "bg-rose-500 animate-pulse"
-                        : mascotState === "thinking"
-                          ? "bg-amber-500 animate-pulse"
-                          : "bg-zinc-400"
-                  }`}
-                />
+                {mascotState === "speaking" || mascotState === "listening" ? (
+                  <VoiceEqualizer
+                    active={true}
+                    mode={mascotState === "listening" ? "listening" : "speaking"}
+                  />
+                ) : (
+                  <span
+                    className={`w-2 h-2 rounded-full flex-shrink-0 ${
+                      mascotState === "thinking" ? "bg-amber-500 animate-pulse" : "bg-zinc-400"
+                    }`}
+                  />
+                )}
                 <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-200 truncate">
                   {statusLabel}
                 </span>
               </div>
 
               <div className="flex items-center gap-1 flex-shrink-0">
-                {/* Quick Female / Male Voice Switcher */}
                 <button
                   type="button"
                   onClick={toggleVoiceGender}
@@ -872,7 +1024,10 @@ export function LunoVoiceCopilot() {
 
                 <button
                   type="button"
-                  onClick={() => setViewMode("expanded")}
+                  onClick={() => {
+                    setStageZone("dock");
+                    setViewMode("expanded");
+                  }}
                   title="توسيع نافذة المساعد"
                   className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
                 >
@@ -891,16 +1046,21 @@ export function LunoVoiceCopilot() {
             </div>
 
             {/* Live Subtitle Text */}
-            <p className="text-xs sm:text-[13px] leading-relaxed font-medium text-zinc-800 dark:text-zinc-100 line-clamp-3">
+            <p className="text-xs sm:text-[13px] leading-relaxed font-semibold text-zinc-800 dark:text-zinc-100 line-clamp-3">
               {interimTranscript || liveSubtitle}
             </p>
 
             {/* Executed Action Badge */}
             {lastActionBadge && (
-              <div className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/70 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold">
+              <motion.div
+                key={lastActionBadge + actionPulse}
+                initial={{ opacity: 0, scale: 0.9, y: 4 }}
+                animate={{ opacity: 1, scale: 1, y: 0 }}
+                className="mt-2 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200/70 dark:border-emerald-800/60 text-emerald-700 dark:text-emerald-300 text-[10px] font-bold"
+              >
                 <CheckCircle2 size={11} />
                 <span>{lastActionBadge}</span>
-              </div>
+              </motion.div>
             )}
 
             {/* Quick Mic / Interrupt Footer */}
@@ -960,7 +1120,7 @@ export function LunoVoiceCopilot() {
             initial={{ opacity: 0, y: 20, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 16, scale: 0.94 }}
-            transition={{ type: "spring", stiffness: 320, damping: 26 }}
+            transition={{ type: "spring", stiffness: 340, damping: 26 }}
             className="pointer-events-auto w-[92vw] sm:w-[365px] max-h-[82vh] flex flex-col rounded-3xl bg-white/95 dark:bg-zinc-950/95 backdrop-blur-2xl border border-zinc-200/90 dark:border-zinc-800 shadow-[0_24px_65px_rgba(0,0,0,0.28)] overflow-hidden"
           >
             {/* Header Bar */}
@@ -1002,7 +1162,7 @@ export function LunoVoiceCopilot() {
                 <button
                   type="button"
                   onClick={() => setViewMode("mini")}
-                  title="تصغير لفقاعة عائمة"
+                  title="تصغير لفقاعة متحركة"
                   className="p-1.5 rounded-full text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
                 >
                   <Minimize2 size={13} />
@@ -1027,14 +1187,18 @@ export function LunoVoiceCopilot() {
                 قولي بتدور على إيه وأنا أفتحهولك وأختارلك مقاسك
               </p>
 
-              {/* Clickable Marshmallow Mascot */}
               <button
                 type="button"
                 onClick={handleToggleVoiceCall}
                 className="relative group focus:outline-none cursor-pointer my-1"
                 aria-label="تحدث مع مساعد لونو الصوتي"
               >
-                <LunoVoiceMascot state={mascotState} size="lg" />
+                <LunoVoiceMascot
+                  state={mascotState}
+                  size="lg"
+                  lookDir={lookDir}
+                  actionPulse={actionPulse}
+                />
               </button>
 
               <button
@@ -1066,7 +1230,6 @@ export function LunoVoiceCopilot() {
                 )}
               </button>
 
-              {/* Saved Body Profile Pill */}
               {(bodyProfile.heightCm || bodyProfile.weightKg) && (
                 <div className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-[10px] font-bold text-zinc-600 dark:text-zinc-300">
                   <span>مقاسك المحفوظ:</span>
@@ -1170,8 +1333,20 @@ export function LunoVoiceCopilot() {
         )}
       </AnimatePresence>
 
-      {/* ── FLOATING MARSHMALLOW MASCOT LAUNCHER / CO-BROWSING AVATAR ── */}
-      <div className="pointer-events-auto relative flex items-center gap-2.5">
+      {/* ── FLOATING MARSHMALLOW MASCOT LAUNCHER / ROAMING AVATAR ── */}
+      <motion.div
+        className="pointer-events-auto relative flex items-center gap-2.5"
+        animate={
+          mascotState === "speaking" && viewMode === "mini"
+            ? { x: [0, 8, -4, 6, 0], y: [0, -5, 2, -4, 0] }
+            : { x: 0, y: 0 }
+        }
+        transition={{
+          duration: 2.2,
+          repeat: mascotState === "speaking" && viewMode === "mini" ? Infinity : 0,
+          ease: "easeInOut",
+        }}
+      >
         <motion.button
           type="button"
           onClick={() => {
@@ -1183,17 +1358,18 @@ export function LunoVoiceCopilot() {
               setViewMode("mini");
             }
           }}
-          whileHover={{ scale: 1.07 }}
-          whileTap={{ scale: 0.94 }}
+          whileHover={{ scale: 1.09 }}
+          whileTap={{ scale: 0.92 }}
           aria-label="مساعد لونو الصوتي"
           className="relative group flex items-center justify-center rounded-full focus:outline-none cursor-pointer"
         >
           <LunoVoiceMascot
             state={viewMode === "closed" ? "idle" : mascotState}
             size="md"
+            lookDir={lookDir}
+            actionPulse={actionPulse}
           />
 
-          {/* Subtle status mic badge on the mascot corner */}
           <span
             className={`absolute -bottom-0.5 -right-0.5 w-6 h-6 rounded-full flex items-center justify-center border-2 border-white dark:border-zinc-950 shadow-md transition-colors ${
               mascotState === "listening"
@@ -1207,22 +1383,21 @@ export function LunoVoiceCopilot() {
           </span>
         </motion.button>
 
-        {/* Clean Hover/Idle Pill Hint when Closed */}
         {viewMode === "closed" && (
           <motion.button
             type="button"
             initial={{ opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 1.2 }}
+            transition={{ delay: 1.0 }}
             onClick={() => setViewMode("expanded")}
             dir="rtl"
-            className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/95 dark:bg-zinc-950/95 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 shadow-lg text-xs font-bold text-zinc-900 dark:text-white hover:scale-[1.02] transition-transform cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/95 dark:bg-zinc-950/95 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 shadow-lg text-xs font-bold text-zinc-900 dark:text-white hover:scale-[1.03] transition-transform cursor-pointer"
           >
             <Mic size={13} className="text-zinc-700 dark:text-zinc-300" />
             <span>اتكلم مع مساعد لونو</span>
           </motion.button>
         )}
-      </div>
-    </div>
+      </motion.div>
+    </motion.div>
   );
 }

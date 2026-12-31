@@ -7,6 +7,18 @@ export const runtime = "nodejs";
 const HF_EGYPTIAN_TTS_HOST =
   "https://oddadmix-tiny-voca-neural-egyptian-code-switching.hf.space";
 
+// In-memory LRU audio cache so greetings & common replies return in < 30ms!
+const ttsRamCache = new Map<string, { audio: Buffer; mimeType: string; voiceName: string }>();
+const MAX_TTS_CACHE_ITEMS = 45;
+
+function setTtsCache(key: string, val: { audio: Buffer; mimeType: string; voiceName: string }) {
+  if (ttsRamCache.size >= MAX_TTS_CACHE_ITEMS) {
+    const oldestKey = ttsRamCache.keys().next().value;
+    if (oldestKey) ttsRamCache.delete(oldestKey);
+  }
+  ttsRamCache.set(key, val);
+}
+
 function prepareEgyptianCodeSwitchText(text: string): string {
   return (text || "")
     .replace(/https?:\/\/\S+/g, "")
@@ -38,10 +50,10 @@ async function synthesizeWithHuggingFaceEgyptian(
   gender: "female" | "male"
 ): Promise<{ audio: Buffer; mimeType: string; voiceName: string } | null> {
   const voice = gender === "male" ? "Male" : "Female";
-  const speed = 1.08;
+  const speed = 1.22;
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 16000);
+  const timeout = setTimeout(() => controller.abort(), 14000);
 
   try {
     // 1. Submit job to Gradio 5 queue API
@@ -242,15 +254,30 @@ export async function POST(req: Request) {
 
     const gender = body.gender === "male" ? "male" : "female";
     const english = isMostlyEnglish(cleaned);
+    const cacheKey = `${gender}:${cleaned}`;
+
+    // 0. INSTANT RAM CACHE HIT (< 20ms!)
+    const cached = ttsRamCache.get(cacheKey);
+    if (cached) {
+      return new NextResponse(new Uint8Array(cached.audio), {
+        status: 200,
+        headers: {
+          "Content-Type": cached.mimeType,
+          "Cache-Control": "public, max-age=3600",
+          "X-Voice-Name": `${cached.voiceName}:cache`,
+        },
+      });
+    }
 
     // 1. PRIMARY: Always-Free Hugging Face Egyptian Colloquial Neural TTS (Cairo Female & Male!)
     const hfResult = await synthesizeWithHuggingFaceEgyptian(cleaned, gender);
     if (hfResult) {
+      setTtsCache(cacheKey, hfResult);
       return new NextResponse(new Uint8Array(hfResult.audio), {
         status: 200,
         headers: {
           "Content-Type": hfResult.mimeType,
-          "Cache-Control": "no-store",
+          "Cache-Control": "public, max-age=3600",
           "X-Voice-Name": hfResult.voiceName,
         },
       });
