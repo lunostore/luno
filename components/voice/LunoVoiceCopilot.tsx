@@ -1010,7 +1010,8 @@ export function LunoVoiceCopilot() {
 
   const handleUserTurn = useCallback(
     async (rawText: string, fromVoice: boolean) => {
-      const clean = repairMixedArabicEnglish(rawText);
+      const displayClean = rawText.trim();
+      const clean = fromVoice ? repairMixedArabicEnglish(displayClean) : displayClean;
       if (!clean || clean.length < 2 || isProcessingRef.current) return;
 
       const now = Date.now();
@@ -2203,9 +2204,9 @@ export function LunoVoiceCopilot() {
           aria-label={`تحدث مع ${MASCOT_NAME}`}
           className="relative group flex items-center justify-center rounded-full focus:outline-none cursor-pointer"
         >
-          {/* Floating Giggle Bubble when Tickled on Screen! */}
+          {/* Floating Giggle Bubble when Tickled on Screen (closed state only so it never overlaps expanded input!) */}
           <AnimatePresence>
-            {tickleBubble && viewMode !== "mini" && (
+            {tickleBubble && viewMode === "closed" && (
               <motion.div
                 key={tickleBubble}
                 dir={hearingMode === "en" ? "ltr" : "rtl"}

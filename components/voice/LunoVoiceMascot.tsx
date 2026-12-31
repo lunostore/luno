@@ -344,16 +344,16 @@ export function LunoVoiceMascot({
               strokeWidth="1.5"
               animate={
                 isTickled
-                  ? { cy: [78, 42, 76, 46, 78], rotate: [-42, 52, -38, 48, -42] }
+                  ? { y: [6, -28, 4, -24, 6], rotate: [-42, 52, -38, 48, -42] }
                   : isDancing
-                  ? { cy: [78, 36, 78], rotate: [-35, 48, -35] }
-                  : trick === "wave" || isExcited
-                    ? { cy: [66, 40, 66, 40, 66], rotate: [-28, 42, -28, 42, -28] }
-                    : isSpeaking
-                      ? { cy: [70, 54, 72, 56, 70], rotate: [-18, 28, -12, 24, -18] }
-                      : isListening
-                        ? { cy: [70, 62, 70], rotate: [-10, 14, -10] }
-                        : { cy: [74, 68, 74], rotate: [-6, 6, -6] }
+                    ? { y: [6, -34, 6], rotate: [-35, 48, -35] }
+                    : trick === "wave" || isExcited
+                      ? { y: [-4, -30, -4, -30, -4], rotate: [-28, 42, -28, 42, -28] }
+                      : isSpeaking
+                        ? { y: [-2, -16, 0, -14, -2], rotate: [-18, 28, -12, 24, -18] }
+                        : isListening
+                          ? { y: [-2, -10, -2], rotate: [-10, 14, -10] }
+                          : { y: [2, -4, 2], rotate: [-6, 6, -6] }
               }
               transition={{
                 duration: isTickled ? 0.22 : isDancing ? 0.38 : trick === "wave" ? 0.5 : isSpeaking ? 0.42 : 1.7,
@@ -374,16 +374,16 @@ export function LunoVoiceMascot({
               strokeWidth="1.5"
               animate={
                 isTickled
-                  ? { cy: [44, 78, 42, 76, 44], rotate: [52, -42, 48, -38, 52] }
+                  ? { y: [-26, 6, -28, 4, -26], rotate: [52, -42, 48, -38, 52] }
                   : isDancing
-                  ? { cy: [36, 78, 36], rotate: [48, -35, 48] }
-                  : trick === "wave" || isExcited
-                    ? { cy: [66, 40, 66, 40, 66], rotate: [28, -42, 28, -42, 28] }
-                    : isSpeaking
-                      ? { cy: [72, 56, 70, 54, 72], rotate: [18, -26, 12, -28, 18] }
-                      : isListening
-                        ? { cy: [70, 62, 70], rotate: [10, -14, 10] }
-                        : { cy: [74, 68, 74], rotate: [6, -6, 6] }
+                    ? { y: [-34, 6, -34], rotate: [48, -35, 48] }
+                    : trick === "wave" || isExcited
+                      ? { y: [-4, -30, -4, -30, -4], rotate: [28, -42, 28, -42, 28] }
+                      : isSpeaking
+                        ? { y: [0, -14, -2, -16, 0], rotate: [18, -26, 12, -28, 18] }
+                        : isListening
+                          ? { y: [-2, -10, -2], rotate: [10, -14, 10] }
+                          : { y: [2, -4, 2], rotate: [6, -6, 6] }
               }
               transition={{
                 duration: isTickled ? 0.22 : isDancing ? 0.38 : trick === "wave" ? 0.5 : isSpeaking ? 0.42 : 1.7,
@@ -501,19 +501,23 @@ export function LunoVoiceMascot({
               <g>
                 <motion.ellipse
                   cx="70"
-                  cy="75"
+                  cy="76"
                   rx="9.5"
+                  ry="8"
                   fill="#18181B"
-                  animate={{ ry: [3, 9.5, 4, 10.5, 2.8, 8.5, 3] }}
+                  animate={{ scaleY: [0.38, 1.18, 0.5, 1.28, 0.35, 1.06, 0.38] }}
                   transition={{ duration: 0.34, repeat: Infinity, ease: "easeInOut" }}
+                  style={{ transformOrigin: "70px 76px" }}
                 />
                 <motion.ellipse
                   cx="70"
                   cy="80"
                   rx="5"
+                  ry="2.6"
                   fill="#F08A95"
-                  animate={{ ry: [1, 3, 1.5, 3.4, 1] }}
+                  animate={{ scaleY: [0.4, 1.15, 0.55, 1.25, 0.4] }}
                   transition={{ duration: 0.34, repeat: Infinity, ease: "easeInOut" }}
+                  style={{ transformOrigin: "70px 80px" }}
                 />
               </g>
             ) : isDancing ? (

@@ -139,6 +139,7 @@ function sanitizeReply(text: string): string {
     .replace(/(?:https?:\/\/\S+|\/products\?id=[a-zA-Z0-9_-]+)/g, "")
     .replace(/[\u4e00-\u9fa5\uac00-\ud7af\u3040-\u30ff\u0e00-\u0e7f\u0400-\u04ff]/g, "")
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
+    .replace(/^\s*(?:لوني|Luni)\s*[:：\-]\s*/i, "")
     .replace(/[*_`#~•|]/g, " ")
     .replace(/ج\.م/g, "جنيه")
     .replace(/\s+/g, " ")
@@ -763,12 +764,11 @@ export async function POST(req: Request) {
     const geminiKey = process.env.GEMINI_API_KEY;
     const groqKey = process.env.GROQ_API_KEY || process.env.GROK_API_KEY;
 
-    // ── Fast Path 0: Explicit Store Actions when NO direct Vercel LLM key is set ──
-    if (!geminiKey && !groqKey) {
-      const quickAction = tryDeterministicStoreAction(lastUserMessage, products, ctx, isFemale, userLang);
-      if (quickAction) {
-        return NextResponse.json({ ...quickAction, latencyMs: Date.now() - startedAt });
-      }
+    // ── Fast Path 0: ALWAYS execute concrete store actions immediately (< 10ms) ──
+    // Guarantees sizing, cart reading/adding, checkout, product opening, category filter, and dance ALWAYS trigger real UI actions!
+    const quickAction = tryDeterministicStoreAction(lastUserMessage, products, ctx, isFemale, userLang);
+    if (quickAction) {
+      return NextResponse.json({ ...quickAction, latencyMs: Date.now() - startedAt });
     }
 
     // Build compact structured catalog for direct LLM tool calling

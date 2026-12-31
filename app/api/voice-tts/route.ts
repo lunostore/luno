@@ -23,6 +23,7 @@ function prepareEgyptianCodeSwitchText(text: string): string {
   return (text || "")
     .replace(/https?:\/\/\S+/g, "")
     .replace(/\[.*?\]/g, "")
+    .replace(/[\u2013\u2014\u0640]/g, " ")
     .replace(/[*_`#~•|]/g, " ")
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
     .replace(/ج\.م/g, "جنيه")
