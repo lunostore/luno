@@ -4,7 +4,18 @@ import { motion } from "framer-motion";
 
 export type MascotState = "idle" | "listening" | "thinking" | "speaking" | "excited" | "calm";
 export type MascotLookDir = "center" | "right" | "left" | "up";
-export type MascotTrick = "none" | "spin" | "backflip" | "hop" | "wave" | "wink" | "dance" | "moonwalk" | "tickle";
+export type MascotTrick =
+  | "none"
+  | "spin"
+  | "backflip"
+  | "hop"
+  | "wave"
+  | "wink"
+  | "dance"
+  | "moonwalk"
+  | "tickle"
+  | "zoom"
+  | "walk";
 
 interface LunoVoiceMascotProps {
   state: MascotState;
@@ -45,8 +56,10 @@ export function LunoVoiceMascot({
   const isExcited = state === "excited";
   const isDancing = trick === "dance" || trick === "moonwalk";
   const isTickled = trick === "tickle";
+  const isZooming = trick === "zoom";
+  const isWalking = trick === "walk" || trick === "moonwalk";
   const isFlipping = trick === "backflip" || trick === "spin";
-  const isFlying = Math.abs(flyTilt) > 1;
+  const isFlying = Math.abs(flyTilt) > 1 || isZooming;
 
   const eyeShiftX = lookDir === "right" ? 5 : lookDir === "left" ? -5 : 0;
   const eyeShiftY = lookDir === "up" ? -4 : 0;
@@ -61,7 +74,7 @@ export function LunoVoiceMascot({
       {actionPulse > 0 && (
         <motion.span
           key={actionPulse}
-          className="absolute inset-0 rounded-full border-2 border-[#D4B886]"
+          className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#D4B886]"
           initial={{ scale: 0.78, opacity: 0.95 }}
           animate={{ scale: 1.85, opacity: 0 }}
           transition={{ duration: 0.65, ease: "easeOut" }}
@@ -141,22 +154,34 @@ export function LunoVoiceMascot({
         </div>
       )}
 
-      {/* Soft Motion Trail Puffs When Flying */}
+      {/* Soft Motion Trail Puffs & Cartoon Speed Lines When Flying / Zooming */}
       {isFlying && (
         <>
           <motion.span
-            className="absolute w-3.5 h-3.5 rounded-full bg-white/85 dark:bg-zinc-200/55 blur-[1px]"
-            style={{ left: flyTilt > 0 ? -12 : undefined, right: flyTilt < 0 ? -12 : undefined, bottom: 14 }}
+            className="pointer-events-none absolute w-3.5 h-3.5 rounded-full bg-white/85 dark:bg-zinc-200/55 blur-[1px]"
+            style={{ left: flyTilt >= 0 ? -12 : undefined, right: flyTilt < 0 ? -12 : undefined, bottom: 14 }}
             initial={{ scale: 0.95, opacity: 0.9, x: 0 }}
-            animate={{ scale: 0.2, opacity: 0, x: flyTilt > 0 ? -28 : 28, y: 6 }}
-            transition={{ duration: 0.5, repeat: Infinity, ease: "easeOut" }}
+            animate={{ scale: 0.2, opacity: 0, x: flyTilt >= 0 ? -30 : 30, y: 6 }}
+            transition={{ duration: 0.45, repeat: Infinity, ease: "easeOut" }}
           />
           <motion.span
-            className="absolute w-2.5 h-2.5 rounded-full bg-[#D4B886]/80 blur-[0.5px]"
-            style={{ left: flyTilt > 0 ? -4 : undefined, right: flyTilt < 0 ? -4 : undefined, bottom: 24 }}
+            className="pointer-events-none absolute w-2.5 h-2.5 rounded-full bg-[#D4B886]/85 blur-[0.5px]"
+            style={{ left: flyTilt >= 0 ? -4 : undefined, right: flyTilt < 0 ? -4 : undefined, bottom: 26 }}
             initial={{ scale: 0.85, opacity: 0.8, x: 0 }}
-            animate={{ scale: 0.15, opacity: 0, x: flyTilt > 0 ? -22 : 22, y: -5 }}
-            transition={{ duration: 0.42, repeat: Infinity, delay: 0.16, ease: "easeOut" }}
+            animate={{ scale: 0.15, opacity: 0, x: flyTilt >= 0 ? -24 : 24, y: -5 }}
+            transition={{ duration: 0.38, repeat: Infinity, delay: 0.14, ease: "easeOut" }}
+          />
+          <motion.span
+            className="pointer-events-none absolute h-[2px] w-6 rounded-full bg-[#D4B886]/80"
+            style={{ left: flyTilt >= 0 ? -22 : undefined, right: flyTilt < 0 ? -22 : undefined, top: "42%" }}
+            animate={{ x: [0, flyTilt >= 0 ? -16 : 16], opacity: [0.9, 0] }}
+            transition={{ duration: 0.32, repeat: Infinity, ease: "easeOut" }}
+          />
+          <motion.span
+            className="pointer-events-none absolute h-[2px] w-4 rounded-full bg-zinc-400/70"
+            style={{ left: flyTilt >= 0 ? -18 : undefined, right: flyTilt < 0 ? -18 : undefined, top: "58%" }}
+            animate={{ x: [0, flyTilt >= 0 ? -14 : 14], opacity: [0.75, 0] }}
+            transition={{ duration: 0.36, repeat: Infinity, delay: 0.12, ease: "easeOut" }}
           />
         </>
       )}
@@ -165,7 +190,7 @@ export function LunoVoiceMascot({
       {(isListening || isSpeaking || isDancing) && (
         <>
           <motion.span
-            className={`absolute inset-0 rounded-full border-2 ${
+            className={`pointer-events-none absolute inset-0 rounded-full border-2 ${
               isDancing
                 ? "border-amber-400/80"
                 : isListening
@@ -177,7 +202,7 @@ export function LunoVoiceMascot({
             transition={{ duration: isDancing ? 0.62 : isListening ? 1.0 : 0.72, repeat: Infinity, ease: "easeOut" }}
           />
           <motion.span
-            className={`absolute inset-0 rounded-full border ${
+            className={`pointer-events-none absolute inset-0 rounded-full border ${
               isDancing
                 ? "border-rose-400/50"
                 : isListening
@@ -198,7 +223,7 @@ export function LunoVoiceMascot({
 
       {/* Ground Shadow / Disco Floor Spotlight */}
       <motion.div
-        className={`absolute -bottom-1.5 rounded-full blur-[4px] ${
+        className={`pointer-events-none absolute -bottom-1.5 rounded-full blur-[4px] ${
           isDancing
             ? "w-[82%] h-[18%] bg-gradient-to-r from-amber-400/65 via-rose-400/60 to-emerald-400/65"
             : "w-[64%] h-[13%] bg-black/22 dark:bg-black/60"
@@ -249,13 +274,25 @@ export function LunoVoiceMascot({
                       y: [0, -6, 0, -6, 0],
                       rotate: [-10, 10, -10],
                     }
-                  : trick === "hop"
+                  : trick === "zoom"
                     ? {
-                        y: [0, -22, 0, -12, 0],
-                        scaleX: [1, 0.88, 1.12, 0.95, 1],
-                        scaleY: [1, 1.14, 0.88, 1.06, 1],
+                        y: [0, -14, -6, -16, 0],
+                        rotate: [flyTilt || 16, (flyTilt || 16) * 1.18, flyTilt || 14],
+                        scaleX: [1.08, 1.14, 1.06],
+                        scaleY: [0.92, 0.88, 0.94],
                       }
-                    : { rotate: flyTilt, scale: liveScaleBoost }
+                    : trick === "walk"
+                      ? {
+                          y: [0, -9, 0, -9, 0],
+                          rotate: [-9, 9, -9],
+                        }
+                      : trick === "hop"
+                        ? {
+                            y: [0, -24, 0, -14, 0],
+                            scaleX: [1, 0.86, 1.14, 0.94, 1],
+                            scaleY: [1, 1.16, 0.86, 1.08, 1],
+                          }
+                        : { rotate: flyTilt, scale: liveScaleBoost }
         }
         transition={
           isTickled
@@ -266,9 +303,13 @@ export function LunoVoiceMascot({
               ? { duration: 0.62, repeat: Infinity, ease: "easeInOut" }
               : trick === "moonwalk"
                 ? { duration: 1.1, repeat: Infinity, ease: "easeInOut" }
-                : trick === "hop"
-                  ? { duration: 0.68, ease: "easeInOut" }
-                  : { type: "spring", stiffness: 240, damping: 18 }
+                : trick === "zoom"
+                  ? { duration: 0.55, repeat: Infinity, ease: "easeInOut" }
+                  : trick === "walk"
+                    ? { duration: 0.52, repeat: Infinity, ease: "easeInOut" }
+                    : trick === "hop"
+                      ? { duration: 0.68, ease: "easeInOut" }
+                      : { type: "spring", stiffness: 240, damping: 18 }
         }
       >
         {/* Continuous Alive Breathing / Talking / Listening Motion */}
@@ -391,6 +432,64 @@ export function LunoVoiceMascot({
                 ease: "easeInOut",
               }}
               style={{ transformOrigin: "114px 72px" }}
+            />
+
+            {/* Cute Bouncing Marshmallow Feet (animate y/x/rotate only — zero SVG warnings!) */}
+            <motion.ellipse
+              cx="51"
+              cy="112"
+              rx="10.5"
+              ry="6.8"
+              fill="url(#luniBodyGrad)"
+              stroke="#DFDAD0"
+              strokeWidth="1.5"
+              animate={
+                isTickled
+                  ? { y: [0, -10, 2, -9, 0], rotate: [-28, 32, -24, 28, -28] }
+                  : isDancing
+                    ? { y: [0, -11, 0], x: [-5, 5, -5], rotate: [-18, 18, -18] }
+                    : isWalking || isFlying
+                      ? { y: [0, -9, 0], x: [-6, 6, -6], rotate: [-20, 16, -20] }
+                      : isFlipping || trick === "hop"
+                        ? { y: [0, -10, 0], rotate: [-12, 12, 0] }
+                        : isSpeaking
+                          ? { y: [0, -4, 0], rotate: [-6, 6, -6] }
+                          : { y: [0, -2, 0] }
+              }
+              transition={{
+                duration: isTickled ? 0.2 : isDancing ? 0.36 : isWalking || isFlying ? 0.28 : 0.9,
+                repeat: Infinity,
+                ease: "easeInOut",
+              }}
+              style={{ transformOrigin: "51px 112px" }}
+            />
+            <motion.ellipse
+              cx="89"
+              cy="112"
+              rx="10.5"
+              ry="6.8"
+              fill="url(#luniBodyGrad)"
+              stroke="#DFDAD0"
+              strokeWidth="1.5"
+              animate={
+                isTickled
+                  ? { y: [-9, 2, -10, 0, -9], rotate: [32, -28, 28, -24, 32] }
+                  : isDancing
+                    ? { y: [-11, 0, -11], x: [5, -5, 5], rotate: [18, -18, 18] }
+                    : isWalking || isFlying
+                      ? { y: [-9, 0, -9], x: [6, -6, 6], rotate: [16, -20, 16] }
+                      : isFlipping || trick === "hop"
+                        ? { y: [0, -10, 0], rotate: [12, -12, 0] }
+                        : isSpeaking
+                          ? { y: [-4, 0, -4], rotate: [6, -6, 6] }
+                          : { y: [-2, 0, -2] }
+              }
+              transition={{
+                duration: isTickled ? 0.2 : isDancing ? 0.36 : isWalking || isFlying ? 0.28 : 0.9,
+                repeat: Infinity,
+                ease: "easeInOut",
+              }}
+              style={{ transformOrigin: "89px 112px" }}
             />
 
             {/* Soft Marshmallow Body */}
@@ -529,10 +628,11 @@ export function LunoVoiceMascot({
               <motion.circle
                 cx="70"
                 cy="75"
-                r={4.5 + Math.min(3.2, micLevel * 6)}
+                r="5.2"
                 fill="#18181B"
-                animate={{ r: [4.2, 5.8 + Math.min(2.5, micLevel * 5), 4.2] }}
-                transition={{ duration: 0.55, repeat: Infinity, ease: "easeInOut" }}
+                animate={{ scale: [0.85, 1.12 + Math.min(0.7, micLevel * 1.1), 0.85] }}
+                transition={{ duration: 0.45, repeat: Infinity, ease: "easeInOut" }}
+                style={{ transformOrigin: "70px 75px" }}
               />
             ) : isThinking ? (
               <path d="M64 76 Q70 72 76 76" stroke="#18181B" strokeWidth="3.6" strokeLinecap="round" fill="none" />

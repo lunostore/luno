@@ -116,8 +116,12 @@ export async function POST(req: Request) {
       const sseText = await sseRes.text();
 
       let rawTranscript = "";
+      let sseHadError = false;
       for (const rawLine of sseText.split("\n")) {
         const line = rawLine.trim();
+        if (line.startsWith("event: error")) {
+          sseHadError = true;
+        }
         if (!line.startsWith("data: ")) continue;
         try {
           const parsed = JSON.parse(line.slice(6));
@@ -128,6 +132,18 @@ export async function POST(req: Request) {
         } catch {
           // continue scanning
         }
+      }
+
+      if (sseHadError && !rawTranscript) {
+        return NextResponse.json(
+          {
+            error: `HF Nawah-ASR rejected audio format (${mimeType}, ${rawBytes.length}B)`,
+            transcript: "",
+            provider: "HF Nawah-ASR-60M",
+            latencyMs: Date.now() - t0,
+          },
+          { status: 422 }
+        );
       }
 
       const repaired = repairMixedArabicEnglish(rawTranscript);
