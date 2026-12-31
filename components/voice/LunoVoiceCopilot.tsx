@@ -26,6 +26,7 @@ import {
   LunoVoiceMascot,
   type MascotState,
   type MascotLookDir,
+  type MascotTrick,
 } from "./LunoVoiceMascot";
 import { useCart } from "@/features/cart/CartProvider";
 import { useProductModal } from "@/features/product-modal/ProductModalProvider";
@@ -103,8 +104,8 @@ interface SpeechRecognitionInstance {
 type SpeechRecognitionCtor = new () => SpeechRecognitionInstance;
 
 const VOICE_GENDER_KEY = "luno_voice_copilot_gender_v1";
-const GREETING_TEXT = "أهلاً بيك في Luno Store، تحب أجيبلك إيه؟";
-// Tiny 44-byte valid silent WAV used to unlock HTMLAudioElement synchronously on user tap
+const MASCOT_NAME = "لوني";
+const GREETING_TEXT = "أهلاً بيك في Luno Store! أنا لوني، تحب أجيبلك إيه؟";
 const SILENT_WAV_DATA_URI =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
@@ -132,7 +133,7 @@ function formatNowTime(): string {
 
 /** Live 5-Bar Voice Equalizer shown inside the floating pill while speaking or listening */
 function VoiceEqualizer({ active, mode }: { active: boolean; mode: "speaking" | "listening" }) {
-  const heights = mode === "speaking" ? [14, 22, 18, 24, 12] : [10, 16, 12, 18, 10];
+  const heights = mode === "speaking" ? [14, 22, 18, 24, 12] : [10, 17, 13, 19, 11];
   return (
     <div className="inline-flex items-center gap-[3px] h-5 px-1" aria-hidden="true">
       {heights.map((maxH, idx) => (
@@ -145,11 +146,11 @@ function VoiceEqualizer({ active, mode }: { active: boolean; mode: "speaking" | 
           }`}
           animate={
             active
-              ? { height: [4, maxH, 6, maxH * 0.7, 4] }
+              ? { height: [4, maxH, 6, maxH * 0.72, 4] }
               : { height: 4 }
           }
           transition={{
-            duration: 0.42 + idx * 0.06,
+            duration: 0.44 + idx * 0.06,
             repeat: Infinity,
             ease: "easeInOut",
             delay: idx * 0.05,
@@ -171,10 +172,12 @@ export function LunoVoiceCopilot() {
   const [showLogs, setShowLogs] = useState(false);
   const [logs, setLogs] = useState<VoiceDiagnosticLog[]>([]);
   const [mascotState, setMascotState] = useState<MascotState>("idle");
-  const [stageZone, setStageZone] = useState<StageZone>("dock");
+  const [roamPos, setRoamPos] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [flyTilt, setFlyTilt] = useState(0);
+  const [trick, setTrick] = useState<MascotTrick>("none");
   const [lookDir, setLookDir] = useState<MascotLookDir>("center");
   const [actionPulse, setActionPulse] = useState(0);
-  const [isMobile, setIsMobile] = useState(false);
+  const [viewport, setViewport] = useState({ w: 1200, h: 800 });
 
   const [voiceGender, setVoiceGender] = useState<"female" | "male">("female");
   const [isMuted, setIsMuted] = useState(false);
@@ -196,20 +199,138 @@ export function LunoVoiceCopilot() {
     },
   ]);
 
-  // Persistent single Audio element — unlocked ONCE on user gesture so autoplay NEVER fails!
   const sharedAudioRef = useRef<HTMLAudioElement | null>(null);
   const audioUnlockedRef = useRef(false);
   const recognitionRef = useRef<SpeechRecognitionInstance | null>(null);
+  const silenceTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const speechBufferRef = useRef<string>("");
   const ttsAbortRef = useRef<AbortController | null>(null);
   const clientTtsCacheRef = useRef<Map<string, string>>(new Map());
   const voiceSessionRef = useRef(false);
   const isMutedRef = useRef(false);
   const isProcessingRef = useRef(false);
+  const isDraggingRef = useRef(false);
+  const roamPosRef = useRef({ x: 0, y: 0 });
+  const roamStepRef = useRef(0);
   const lastSpokenUserTextRef = useRef<{ text: string; at: number }>({ text: "", at: 0 });
   const messagesRef = useRef<VoiceMessage[]>(messages);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
-  // ── Full Diagnostic Logger (In-UI + Console + window.__LUNO_VOICE_LOGS__ + Firestore on ERR) ──
+  const triggerTrick = useCallback((nextTrick: MascotTrick, durationMs = 850) => {
+    setTrick(nextTrick);
+    setTimeout(() => {
+      setTrick((curr) => (curr === nextTrick ? "none" : curr));
+    }, durationMs);
+  }, []);
+
+  // Smoothly fly Luni to any viewport-safe coordinate with flight banking + eye tracking!
+  const flyMascotTo = useCallback(
+    (targetX: number, targetY: number, landingTrick: MascotTrick = "hop") => {
+      const isMob = viewport.w < 768;
+      const maxX = Math.max(0, viewport.w - (isMob ? 320 : 390));
+      const maxUp = Math.max(40, viewport.h - (isMob ? 300 : 340));
+
+      const clampedX = Math.max(0, Math.min(targetX, maxX));
+      const clampedY = Math.min(0, Math.max(targetY, -maxUp));
+
+      const dx = clampedX - roamPosRef.current.x;
+      if (Math.abs(dx) > 12) {
+        setFlyTilt(dx > 0 ? 13 : -13);
+        setLookDir(dx > 0 ? "right" : "left");
+        setTimeout(() => setFlyTilt(0), 680);
+      } else {
+        setLookDir(clampedY < roamPosRef.current.y ? "up" : "center");
+      }
+
+      roamPosRef.current = { x: clampedX, y: clampedY };
+      setRoamPos({ x: clampedX, y: clampedY });
+      setActionPulse((p) => p + 1);
+      if (landingTrick !== "none") {
+        setTimeout(() => triggerTrick(landingTrick, 750), 380);
+      }
+    },
+    [viewport.w, viewport.h, triggerTrick]
+  );
+
+  // Move Luni to a semantic storefront stage
+  const moveMascotToStage = useCallback(
+    (zone: StageZone, landingTrick: MascotTrick = "hop") => {
+      const isMob = viewport.w < 768;
+      if (zone === "dock") {
+        flyMascotTo(0, 0, "none");
+        setLookDir("center");
+        return;
+      }
+      if (isMob) {
+        const mobMap: Record<Exclude<StageZone, "dock">, { x: number; y: number }> = {
+          browse: { x: 24, y: -70 },
+          product: { x: 18, y: -115 },
+          cart: { x: 14, y: -85 },
+          checkout: { x: 6, y: -42 },
+        };
+        const pt = mobMap[zone];
+        flyMascotTo(pt.x, pt.y, landingTrick);
+        return;
+      }
+      const deskMap: Record<Exclude<StageZone, "dock">, { x: number; y: number }> = {
+        browse: { x: Math.round(viewport.w * 0.28), y: -135 },
+        product: { x: Math.round(viewport.w * 0.06), y: -230 },
+        cart: { x: Math.round(viewport.w * 0.14), y: -175 },
+        checkout: { x: 16, y: -64 },
+      };
+      const pt = deskMap[zone];
+      flyMascotTo(pt.x, pt.y, landingTrick);
+    },
+    [viewport.w, flyMascotTo]
+  );
+
+  // ── Autonomous Playful Screen Roaming (Luni plays & glides around the screen!) ──
+  useEffect(() => {
+    if (viewMode !== "mini" || showLogs) return;
+    // Stay focused & still when actively listening to the user
+    if (mascotState === "listening") {
+      setFlyTilt(0);
+      setLookDir("center");
+      return;
+    }
+
+    const interval = setInterval(() => {
+      if (isDraggingRef.current || isProcessingRef.current) return;
+      const isMob = viewport.w < 768;
+
+      const desktopWaypoints = [
+        { x: Math.round(viewport.w * 0.34), y: -110, t: "wave" as MascotTrick },
+        { x: Math.round(viewport.w * 0.52), y: -210, t: "wink" as MascotTrick },
+        { x: Math.round(viewport.w * 0.18), y: -250, t: "hop" as MascotTrick },
+        { x: Math.round(viewport.w * 0.44), y: -80, t: "wink" as MascotTrick },
+        { x: Math.round(viewport.w * 0.08), y: -155, t: "wave" as MascotTrick },
+      ];
+      const mobileWaypoints = [
+        { x: 26, y: -65, t: "wink" as MascotTrick },
+        { x: 12, y: -120, t: "hop" as MascotTrick },
+        { x: 30, y: -90, t: "wave" as MascotTrick },
+        { x: 8, y: -45, t: "wink" as MascotTrick },
+      ];
+
+      const list = isMob ? mobileWaypoints : desktopWaypoints;
+      const next = list[roamStepRef.current % list.length];
+      roamStepRef.current += 1;
+      flyMascotTo(next.x, next.y, next.t);
+    }, mascotState === "speaking" ? 3600 : 5400);
+
+    return () => clearInterval(interval);
+  }, [viewMode, mascotState, showLogs, viewport.w, flyMascotTo]);
+
+  // Occasional cute idle wink/wave even when closed so Luni feels alive!
+  useEffect(() => {
+    if (viewMode !== "closed") return;
+    const id = setInterval(() => {
+      triggerTrick(Math.random() > 0.5 ? "wink" : "wave", 900);
+    }, 6500);
+    return () => clearInterval(id);
+  }, [viewMode, triggerTrick]);
+
+  // ── Full Diagnostic Logger ──
   const addLog = useCallback((tag: VoiceDiagnosticLog["tag"], message: string, reportToDb = false) => {
     const entry: VoiceDiagnosticLog = {
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -226,23 +347,22 @@ export function LunoVoiceCopilot() {
     }
 
     if (tag === "ERR") {
-      console.error(`[LunoVoice:${tag}] ${message}`);
+      console.error(`[Luni:${tag}] ${message}`);
       if (reportToDb) {
         createSystemErrorLog({
-          message: `[VoiceCopilot] ${message}`,
+          message: `[LuniVoice] ${message}`,
           context: "LunoVoiceCopilot",
           url: typeof window !== "undefined" ? window.location.href : "",
           userAgent: typeof navigator !== "undefined" ? navigator.userAgent : "",
         }).catch(() => {});
       }
     } else {
-      console.log(`[LunoVoice:${tag}] ${message}`);
+      console.log(`[Luni:${tag}] ${message}`);
     }
 
     setLogs((prev) => [...prev.slice(-49), entry]);
   }, []);
 
-  // Synchronously unlock the single shared HTMLAudioElement inside a user click gesture
   const unlockAudioOnGesture = useCallback(() => {
     if (typeof window === "undefined") return;
     if (!sharedAudioRef.current) {
@@ -288,7 +408,7 @@ export function LunoVoiceCopilot() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const updateSize = () => setIsMobile(window.innerWidth < 768);
+    const updateSize = () => setViewport({ w: window.innerWidth, h: window.innerHeight });
     updateSize();
     window.addEventListener("resize", updateSize);
     return () => window.removeEventListener("resize", updateSize);
@@ -307,10 +427,10 @@ export function LunoVoiceCopilot() {
     } catch {
       // ignore
     }
-    addLog("MIC", `جاهز • دعم المايك: ${supported ? "نعم ✅" : "لا ❌"}`);
+    addLog("MIC", `لوني جاهز • دعم المايك: ${supported ? "نعم ✅" : "لا ❌"}`);
   }, [addLog]);
 
-  // Pre-warm greeting WAV in background so first tap speaks instantly!
+  // Pre-warm greeting WAV in background so first tap speaks in 0ms!
   useEffect(() => {
     const key = `${voiceGender}:${GREETING_TEXT}`;
     if (clientTtsCacheRef.current.has(key)) return;
@@ -331,11 +451,11 @@ export function LunoVoiceCopilot() {
           if (result && result.blob.size > 1000) {
             const url = URL.createObjectURL(result.blob);
             clientTtsCacheRef.current.set(key, url);
-            addLog("TTS", `تم تجهيز صوت الترحيب مسبقاً (${result.vName} • ${Math.round(result.blob.size / 1024)}KB)`);
+            addLog("TTS", `تم تجهيز ترحيب لوني مسبقاً (${result.vName} • ${Math.round(result.blob.size / 1024)}KB)`);
           }
         })
         .catch(() => {});
-    }, 1000);
+    }, 900);
 
     return () => clearTimeout(timer);
   }, [voiceGender, addLog]);
@@ -353,12 +473,6 @@ export function LunoVoiceCopilot() {
     }
   }, [messages, viewMode, interimTranscript]);
 
-  const moveMascotToStage = useCallback((zone: StageZone, dir: MascotLookDir = "right") => {
-    setStageZone(zone);
-    setLookDir(dir);
-    setActionPulse((p) => p + 1);
-  }, []);
-
   const toggleVoiceGender = useCallback(() => {
     unlockAudioOnGesture();
     setVoiceGender((prev) => {
@@ -368,8 +482,8 @@ export function LunoVoiceCopilot() {
       } catch {
         // ignore
       }
-      addLog("AUDIO", `تم تبديل الصوت إلى: ${next === "female" ? "أنثوي مصري" : "ذكوري مصري"}`);
-      toast.success(next === "female" ? "تم التبديل للصوت الأنثوي المصري" : "تم التبديل للصوت الذكوري المصري");
+      addLog("AUDIO", `تم تبديل صوت لوني إلى: ${next === "female" ? "أنثوي مصري" : "ذكوري مصري"}`);
+      toast.success(next === "female" ? "صوت لوني: أنثوي مصري" : "صوت لوني: ذكوري مصري");
       return next;
     });
   }, [unlockAudioOnGesture, addLog]);
@@ -398,7 +512,15 @@ export function LunoVoiceCopilot() {
     }
   }, []);
 
+  const clearSilenceTimer = useCallback(() => {
+    if (silenceTimerRef.current) {
+      clearTimeout(silenceTimerRef.current);
+      silenceTimerRef.current = null;
+    }
+  }, []);
+
   const stopListening = useCallback(() => {
+    clearSilenceTimer();
     if (recognitionRef.current) {
       try {
         recognitionRef.current.onend = null;
@@ -410,8 +532,9 @@ export function LunoVoiceCopilot() {
       }
       recognitionRef.current = null;
     }
+    speechBufferRef.current = "";
     setInterimTranscript("");
-  }, []);
+  }, [clearSilenceTimer]);
 
   useEffect(() => {
     const cacheMap = clientTtsCacheRef.current;
@@ -423,7 +546,7 @@ export function LunoVoiceCopilot() {
     };
   }, [stopAudioPlayback, stopListening]);
 
-  // Speak via single unlocked HTMLAudioElement (NEVER blocked by autoplay!)
+  // Smooth Cairo Egyptian Voice Playback (playbackRate 1.02 + unlocked Audio element)
   const speakText = useCallback(
     async (text: string, gender: "female" | "male", onFinished?: (playedAudio: boolean) => void) => {
       const finish = (played: boolean) => {
@@ -448,26 +571,26 @@ export function LunoVoiceCopilot() {
       const playBlobUrl = async (url: string, label: string): Promise<boolean> => {
         return new Promise<boolean>((resolve) => {
           audio.onended = () => {
-            addLog("AUDIO", `انتهى نطق الصوت بنجاح (${label})`);
+            addLog("AUDIO", `انتهى نطق لوني بسلاسة (${label})`);
             resolve(true);
           };
           audio.onerror = () => {
-            addLog("ERR", `فشل تشغيل ملف الصوت (${label})`, true);
+            addLog("ERR", `فشل تشغيل الصوت (${label})`, true);
             resolve(false);
           };
           audio.src = url;
           audio.muted = false;
           audio.volume = 1.0;
-          audio.playbackRate = 1.06;
+          audio.playbackRate = 1.02;
           audio
             .play()
             .then(() => {
-              addLog("AUDIO", `بدأ تشغيل الصوت (${label})`);
+              addLog("AUDIO", `لوني بيتكلم (${label})`);
             })
             .catch((err) => {
               const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
-              addLog("ERR", `المتصفح منع تشغيل الصوت: ${msg}`, true);
-              toast.error("اضغط على زر الصوت لتفعيل النطق في المتصفح");
+              addLog("ERR", `المتصفح منع الصوت: ${msg}`, true);
+              toast.error("اضغط على لوني لتفعيل الصوت");
               resolve(false);
             });
         });
@@ -487,7 +610,7 @@ export function LunoVoiceCopilot() {
       const t0 = performance.now();
 
       try {
-        addLog("TTS", `جاري توليد الصوت (${gender}): "${text.slice(0, 40)}"`);
+        addLog("TTS", `توليد صوت (${gender}): "${text.slice(0, 40)}"`);
         const res = await fetch("/api/voice-tts", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -507,7 +630,7 @@ export function LunoVoiceCopilot() {
         const blob = await res.blob();
         if (controller.signal.aborted) return;
 
-        addLog("TTS", `نجح TTS [${voiceHeader}] في ${dt}ms (${Math.round(blob.size / 1024)}KB)`);
+        addLog("TTS", `صوت جاهز [${voiceHeader}] في ${dt}ms (${Math.round(blob.size / 1024)}KB)`);
 
         const url = URL.createObjectURL(blob);
         if (clientTtsCacheRef.current.size >= 30) {
@@ -524,7 +647,7 @@ export function LunoVoiceCopilot() {
         finish(ok);
       } catch (err: unknown) {
         if (err instanceof Error && err.name === "AbortError") {
-          addLog("TTS", "تم إلغاء طلب الصوت (مقاطعة)");
+          addLog("TTS", "تم إلغاء الصوت (مقاطعة)");
           return;
         }
         addLog("ERR", `خطأ TTS: ${err instanceof Error ? err.message : String(err)}`, true);
@@ -534,21 +657,21 @@ export function LunoVoiceCopilot() {
     [stopAudioPlayback, addLog]
   );
 
-  // Execute storefront control actions + fly the Mascot smoothly to match every action!
+  // Execute storefront actions + playful spin/hop choreography!
   const executeStoreActions = useCallback(
     async (actions: VoiceAction[]): Promise<{ paused: boolean; badge?: string }> => {
       let paused = false;
       let badge: string | undefined;
 
       for (const action of actions) {
-        addLog("ACTION", `تنفيذ أمر: ${action.type}`);
+        addLog("ACTION", `لوني نفذ: ${action.type}`);
         switch (action.type) {
           case "pause_listening": {
             paused = true;
             setIsVoiceSessionActive(false);
             voiceSessionRef.current = false;
-            moveMascotToStage("dock", "center");
-            badge = "تم إيقاف الاستماع مؤقتاً";
+            moveMascotToStage("dock", "wave");
+            badge = "لوني في وضع الراحة";
             break;
           }
 
@@ -558,6 +681,7 @@ export function LunoVoiceCopilot() {
               weightKg: action.weightKg,
             });
             setBodyProfile(updated);
+            triggerTrick("hop", 750);
             setActionPulse((p) => p + 1);
             const parts = [
               updated.heightCm ? `${updated.heightCm} سم` : null,
@@ -593,7 +717,7 @@ export function LunoVoiceCopilot() {
               });
             }
             setViewMode("mini");
-            moveMascotToStage(action.clear ? "dock" : "browse", "right");
+            moveMascotToStage(action.clear ? "dock" : "browse", "spin");
             badge = action.clear ? "عرض جميع المنتجات" : action.label || "تم تصفية المنتجات";
             break;
           }
@@ -602,7 +726,7 @@ export function LunoVoiceCopilot() {
             closeCart();
             openProduct(action.productId);
             setViewMode("mini");
-            moveMascotToStage("product", "right");
+            moveMascotToStage("product", "spin");
             if (action.colorName || action.size) {
               setTimeout(() => {
                 dispatchSelectVariant({
@@ -623,6 +747,7 @@ export function LunoVoiceCopilot() {
               colorName: action.colorName,
               size: action.size,
             });
+            triggerTrick("hop", 700);
             setActionPulse((p) => p + 1);
             badge = action.size ? `تم اختيار المقاس ${action.size}` : "تم تحديث الخيار";
             break;
@@ -665,14 +790,14 @@ export function LunoVoiceCopilot() {
                 "L";
 
               addItem(targetProduct, action.quantity || 1, chosenSize, colorObj);
-              toast.success(`تمت إضافة ${targetProduct.name} (${chosenSize}) إلى السلة`);
+              toast.success(`لوني أضاف ${targetProduct.name} (${chosenSize}) للسلة!`);
               logChatEvent("add_to_cart_click", {
                 productId: targetProduct.id,
                 productName: targetProduct.name,
                 selectedColor: colorObj.name,
                 selectedSize: chosenSize,
               });
-              moveMascotToStage("cart", "up");
+              moveMascotToStage("cart", "spin");
               badge = `أُضيف للسلة (${chosenSize})`;
             }
             break;
@@ -682,7 +807,7 @@ export function LunoVoiceCopilot() {
             closeProduct();
             openCart();
             setViewMode("mini");
-            moveMascotToStage("cart", "right");
+            moveMascotToStage("cart", "wave");
             badge = "تم فتح السلة";
             break;
           }
@@ -692,7 +817,7 @@ export function LunoVoiceCopilot() {
             closeCart();
             router.push("/checkout");
             setViewMode("mini");
-            moveMascotToStage("checkout", "up");
+            moveMascotToStage("checkout", "wave");
             badge = "الانتقال لإتمام الطلب";
             break;
           }
@@ -703,7 +828,7 @@ export function LunoVoiceCopilot() {
             if (action.path && action.path.startsWith("/")) {
               router.push(action.path);
               setViewMode("mini");
-              moveMascotToStage("browse", "up");
+              moveMascotToStage("browse", "hop");
               badge = "تم فتح الصفحة";
             }
             break;
@@ -724,26 +849,25 @@ export function LunoVoiceCopilot() {
       openCart,
       closeCart,
       moveMascotToStage,
+      triggerTrick,
       addLog,
     ]
   );
 
   const startListeningRef = useRef<() => void>(() => {});
 
-  // Core send message handler (works for both Voice transcript & Typed input)
   const handleUserTurn = useCallback(
     async (rawText: string, fromVoice: boolean) => {
       const clean = rawText.trim();
       if (!clean || clean.length < 2 || isProcessingRef.current) return;
 
-      // Anti-loop guard: skip accidental duplicate echo within 3.5 seconds
       const now = Date.now();
       if (
         fromVoice &&
         lastSpokenUserTextRef.current.text === clean &&
         now - lastSpokenUserTextRef.current.at < 3500
       ) {
-        addLog("MIC", `تم تجاهل تكرار صدى صوتي: "${clean}"`);
+        addLog("MIC", `تم تجاهل تكرار صدى: "${clean}"`);
         return;
       }
       lastSpokenUserTextRef.current = { text: clean, at: now };
@@ -766,7 +890,7 @@ export function LunoVoiceCopilot() {
       setLiveSubtitle(clean);
       setLastActionBadge(null);
 
-      logChatEvent("user_message", { messageText: `[Voice] ${clean}` });
+      logChatEvent("user_message", { messageText: `[Luni] ${clean}` });
       addLog("AGENT", `إرسال: "${clean}"`);
 
       const t0 = performance.now();
@@ -803,7 +927,7 @@ export function LunoVoiceCopilot() {
 
         const data = (await res.json()) as VoiceAgentResponse;
         const dt = Math.round(performance.now() - t0);
-        const replyText = data.reply || "سمعتك، تحب أوريك إيه في Luno Store؟";
+        const replyText = data.reply || "سمعتك يا صاحبي، تحب أوريك إيه في Luno Store؟";
         const actions = Array.isArray(data.actions) ? data.actions : [];
 
         addLog(
@@ -825,14 +949,13 @@ export function LunoVoiceCopilot() {
 
         isProcessingRef.current = false;
 
-        // Speak response aloud; ONLY auto-resume mic if audio actually played (prevents silent loop!)
         await speakText(replyText, voiceGender, (playedAudio) => {
           if (!paused && playedAudio && (fromVoice || voiceSessionRef.current)) {
             setTimeout(() => {
               if (voiceSessionRef.current && !isProcessingRef.current) {
                 startListeningRef.current();
               }
-            }, 180);
+            }, 160);
           } else {
             if (!playedAudio && voiceSessionRef.current) {
               setIsVoiceSessionActive(false);
@@ -868,12 +991,31 @@ export function LunoVoiceCopilot() {
     ]
   );
 
-  // Start SpeechRecognition
+  // Immediately flush whatever the user said so far (zero wait!)
+  const flushCapturedSpeechNow = useCallback(() => {
+    const captured = speechBufferRef.current.trim();
+    clearSilenceTimer();
+    stopListening();
+    if (captured.length >= 2) {
+      addLog("MIC", `تم التقاط جملتك كاملة: "${captured}"`);
+      void handleUserTurn(captured, true);
+    } else {
+      setMascotState("idle");
+      setIsVoiceSessionActive(false);
+      voiceSessionRef.current = false;
+    }
+  }, [clearSilenceTimer, stopListening, addLog, handleUserTurn]);
+
+  /**
+   * Crystal-Clear Continuous Hearing Engine:
+   * Uses `continuous = true` + 1.15s smart silence debounce so Luni NEVER cuts you off
+   * mid-sentence when you pause briefly to think or breathe!
+   */
   const startListening = useCallback(() => {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
       addLog("ERR", "SpeechRecognition غير مدعوم في هذا المتصفح");
-      toast.error("المتصفح الحالي لا يدعم المايك الصوتي. يمكنك الكتابة وسأتحكم بالموقع أيضاً!");
+      toast.error("المتصفح الحالي لا يدعم المايك الصوتي. تقدر تكتب للوني وهيتحكم بالموقع!");
       setIsVoiceSessionActive(false);
       voiceSessionRef.current = false;
       return;
@@ -884,18 +1026,43 @@ export function LunoVoiceCopilot() {
 
     const recognition = new Ctor();
     recognition.lang = "ar-EG";
-    recognition.continuous = false;
+    recognition.continuous = true;
     recognition.interimResults = true;
     recognition.maxAlternatives = 1;
 
-    let finalBuffer = "";
-    let latestInterim = "";
+    let finalSegments = "";
+    let dispatched = false;
+
+    const commitTurn = () => {
+      if (dispatched) return;
+      dispatched = true;
+      clearSilenceTimer();
+      const captured = speechBufferRef.current.trim();
+      try {
+        recognition.onend = null;
+        recognition.stop();
+      } catch {
+        // ignore
+      }
+      recognitionRef.current = null;
+      speechBufferRef.current = "";
+      setInterimTranscript("");
+
+      if (captured.length >= 2) {
+        addLog("MIC", `لوني سمعك بوضوح: "${captured}"`);
+        void handleUserTurn(captured, true);
+      } else {
+        setMascotState("idle");
+      }
+    };
 
     recognition.onstart = () => {
       setMascotState("listening");
+      setFlyTilt(0);
       setLookDir("center");
       setInterimTranscript("");
-      addLog("MIC", "المايك بدأ الاستماع (ar-EG)");
+      speechBufferRef.current = "";
+      addLog("MIC", "لوني بيسمعك بتركيز (Continuous ar-EG)");
     };
 
     recognition.onresult = (event: SpeechRecognitionEventLike) => {
@@ -903,42 +1070,60 @@ export function LunoVoiceCopilot() {
       for (let i = event.resultIndex; i < event.results.length; i++) {
         const chunk = event.results[i][0]?.transcript || "";
         if (event.results[i].isFinal) {
-          finalBuffer += (finalBuffer ? " " : "") + chunk;
+          finalSegments += (finalSegments ? " " : "") + chunk.trim();
         } else {
           interim += chunk;
         }
       }
-      latestInterim = interim.trim();
-      const preview = (finalBuffer || interim).trim();
-      setInterimTranscript(preview);
-      if (preview) {
-        setLiveSubtitle(preview);
+
+      const fullLive = `${finalSegments} ${interim}`.replace(/\s+/g, " ").trim();
+      speechBufferRef.current = fullLive;
+      setInterimTranscript(fullLive);
+      if (fullLive) {
+        setLiveSubtitle(fullLive);
+      }
+
+      // Reset smart 1.15s silence debounce on every new spoken word!
+      clearSilenceTimer();
+      if (fullLive.length >= 2) {
+        silenceTimerRef.current = setTimeout(() => {
+          commitTurn();
+        }, 1150);
       }
     };
 
     recognition.onerror = (event: SpeechRecognitionErrorEventLike) => {
       addLog("ERR", `خطأ المايك: ${event.error}`);
+      clearSilenceTimer();
       if (event.error === "not-allowed" || event.error === "service-not-allowed") {
         toast.error("برجاء السماح بالوصول للميكروفون من إعدادات المتصفح.");
         setIsVoiceSessionActive(false);
         voiceSessionRef.current = false;
         setMascotState("idle");
-      } else if (event.error === "no-speech" || event.error === "aborted") {
-        setMascotState("idle");
-        setIsVoiceSessionActive(false);
-        voiceSessionRef.current = false;
+      } else if (event.error === "no-speech") {
+        if (speechBufferRef.current.trim().length >= 2) {
+          commitTurn();
+        } else {
+          setMascotState("idle");
+          setIsVoiceSessionActive(false);
+          voiceSessionRef.current = false;
+        }
       }
     };
 
     recognition.onend = () => {
+      if (dispatched) return;
+      clearSilenceTimer();
       recognitionRef.current = null;
-      const captured = (finalBuffer || latestInterim).trim();
+      const captured = speechBufferRef.current.trim();
+      speechBufferRef.current = "";
       setInterimTranscript("");
+
       if (captured.length >= 2) {
+        dispatched = true;
         addLog("MIC", `تم التقاط كلامك: "${captured}"`);
         void handleUserTurn(captured, true);
       } else {
-        addLog("MIC", "توقف المايك بدون كلام واضح");
         setMascotState("idle");
         setIsVoiceSessionActive(false);
         voiceSessionRef.current = false;
@@ -952,7 +1137,7 @@ export function LunoVoiceCopilot() {
       addLog("ERR", `تعذر تشغيل المايك: ${err instanceof Error ? err.message : String(err)}`);
       setMascotState("idle");
     }
-  }, [stopAudioPlayback, stopListening, handleUserTurn, addLog]);
+  }, [stopAudioPlayback, stopListening, clearSilenceTimer, handleUserTurn, addLog]);
 
   useEffect(() => {
     startListeningRef.current = startListening;
@@ -960,11 +1145,10 @@ export function LunoVoiceCopilot() {
 
   // Primary "Tap to Talk" / Instant Barge-In trigger
   const handleToggleVoiceCall = useCallback(() => {
-    // CRITICAL: Unlock HTMLAudioElement synchronously inside user click!
     unlockAudioOnGesture();
 
     if (mascotState === "speaking") {
-      addLog("AUDIO", "مقاطعة فورية (Barge-In) ← فتح المايك");
+      addLog("AUDIO", "مقاطعة فورية ← لوني بيسمعك");
       stopAudioPlayback();
       setIsVoiceSessionActive(true);
       voiceSessionRef.current = true;
@@ -973,7 +1157,12 @@ export function LunoVoiceCopilot() {
     }
 
     if (mascotState === "listening") {
-      addLog("MIC", "المستخدم أوقف المايك يدوياً");
+      // If user already spoke something, send it immediately instead of discarding!
+      if (speechBufferRef.current.trim().length >= 2) {
+        flushCapturedSpeechNow();
+        return;
+      }
+      addLog("MIC", "تم إيقاف المايك يدوياً");
       stopListening();
       setIsVoiceSessionActive(false);
       voiceSessionRef.current = false;
@@ -984,16 +1173,14 @@ export function LunoVoiceCopilot() {
     setIsVoiceSessionActive(true);
     voiceSessionRef.current = true;
     setViewMode("mini");
-    moveMascotToStage("browse", "right");
+    moveMascotToStage("browse", "wave");
     logChatEvent("chat_started");
 
     if (!hasGreeted) {
       setHasGreeted(true);
       setLiveSubtitle(GREETING_TEXT);
-      void speakText(GREETING_TEXT, voiceGender, (played) => {
-        if (played && voiceSessionRef.current) {
-          startListening();
-        } else if (!played) {
+      void speakText(GREETING_TEXT, voiceGender, () => {
+        if (voiceSessionRef.current) {
           startListening();
         }
       });
@@ -1007,6 +1194,7 @@ export function LunoVoiceCopilot() {
     unlockAudioOnGesture,
     stopAudioPlayback,
     stopListening,
+    flushCapturedSpeechNow,
     speakText,
     startListening,
     moveMascotToStage,
@@ -1015,15 +1203,16 @@ export function LunoVoiceCopilot() {
 
   const handleTestVoiceAudio = useCallback(() => {
     unlockAudioOnGesture();
-    addLog("AUDIO", "بدء اختبار الصوت اليدوي...");
-    void speakText("أهلاً بيك في Luno Store، الصوت المصري شغال تمام وبسرعة!", voiceGender);
-  }, [unlockAudioOnGesture, speakText, voiceGender, addLog]);
+    triggerTrick("wave", 900);
+    addLog("AUDIO", "اختبار صوت لوني...");
+    void speakText("أهلاً بيك! أنا لوني، صوتي المصري شغال تمام وبسلاسة!", voiceGender);
+  }, [unlockAudioOnGesture, triggerTrick, speakText, voiceGender, addLog]);
 
   const handleCopyLogs = useCallback(() => {
     const text = logs.map((l) => `[${l.time}] [${l.tag}] ${l.message}`).join("\n");
     navigator.clipboard
       ?.writeText(text || "لا توجد سجلات بعد")
-      .then(() => toast.success("تم نسخ سجل التشخيص!"))
+      .then(() => toast.success("تم نسخ سجل تشخيص لوني!"))
       .catch(() => toast.error("تعذر النسخ"));
   }, [logs]);
 
@@ -1033,11 +1222,10 @@ export function LunoVoiceCopilot() {
     setIsVoiceSessionActive(false);
     voiceSessionRef.current = false;
     setMascotState("idle");
-    setStageZone("dock");
-    setLookDir("center");
+    flyMascotTo(0, 0, "none");
     setShowLogs(false);
     setViewMode("closed");
-  }, [stopAudioPlayback, stopListening]);
+  }, [stopAudioPlayback, stopListening, flyMascotTo]);
 
   const handleResetConversation = useCallback(() => {
     stopAudioPlayback();
@@ -1045,8 +1233,7 @@ export function LunoVoiceCopilot() {
     setIsVoiceSessionActive(false);
     voiceSessionRef.current = false;
     setMascotState("idle");
-    setStageZone("dock");
-    setLookDir("center");
+    flyMascotTo(0, 0, "hop");
     setLastActionBadge(null);
     setLiveSubtitle(GREETING_TEXT);
     setMessages([
@@ -1057,51 +1244,19 @@ export function LunoVoiceCopilot() {
       },
     ]);
     dispatchFilterProducts({ clear: true });
-    addLog("ACTION", "تم تصفير المحادثة والعودة للبداية");
-  }, [stopAudioPlayback, stopListening, addLog]);
+    addLog("ACTION", "تم تصفير محادثة لوني");
+  }, [stopAudioPlayback, stopListening, flyMascotTo, addLog]);
 
-  const getRoamingOffset = () => {
-    if (viewMode !== "mini") return { x: 0, y: 0 };
-    if (isMobile) {
-      switch (stageZone) {
-        case "browse":
-          return { x: 16, y: -52 };
-        case "product":
-          return { x: 12, y: -74 };
-        case "cart":
-          return { x: 10, y: -60 };
-        case "checkout":
-          return { x: 0, y: -32 };
-        default:
-          return { x: 0, y: 0 };
-      }
-    }
-    switch (stageZone) {
-      case "browse":
-        return { x: 240, y: -96 };
-      case "product":
-        return { x: 42, y: -185 };
-      case "cart":
-        return { x: 96, y: -135 };
-      case "checkout":
-        return { x: 0, y: -48 };
-      default:
-        return { x: 0, y: 0 };
-    }
-  };
-
-  const targetOffset = getRoamingOffset();
+  const effectivePos = viewMode === "mini" ? roamPos : { x: 0, y: 0 };
 
   const statusLabel =
     mascotState === "listening"
-      ? "بيسمعك..."
+      ? `${MASCOT_NAME} بيسمعك...`
       : mascotState === "speaking"
-        ? "بيتكلم..."
+        ? `${MASCOT_NAME} بيتكلم...`
         : mascotState === "thinking"
-          ? "بيجهزلك..."
-          : isVoiceSessionActive
-            ? "جاهز"
-            : "مساعد لونو الصوتي";
+          ? `${MASCOT_NAME} بيفكر...`
+          : `${MASCOT_NAME} • Luni`;
 
   const LogPanel = (
     <div
@@ -1109,7 +1264,7 @@ export function LunoVoiceCopilot() {
       className="border-t border-zinc-200 dark:border-zinc-800 bg-zinc-950 text-zinc-100 p-2.5 text-[10px] font-mono space-y-2"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="font-bold text-amber-400">سجل التشخيص الحي ({logs.length})</span>
+        <span className="font-bold text-amber-400">سجل تشخيص {MASCOT_NAME} ({logs.length})</span>
         <div className="flex items-center gap-1">
           <button
             type="button"
@@ -1170,33 +1325,42 @@ export function LunoVoiceCopilot() {
     <motion.div
       drag={viewMode === "mini"}
       dragMomentum={false}
-      dragElastic={0.12}
+      dragElastic={0.14}
+      onDragStart={() => {
+        isDraggingRef.current = true;
+        setFlyTilt(0);
+      }}
+      onDragEnd={() => {
+        setTimeout(() => {
+          isDraggingRef.current = false;
+        }, 1200);
+      }}
       animate={{
-        x: targetOffset.x,
-        y: targetOffset.y,
+        x: effectivePos.x,
+        y: effectivePos.y,
       }}
       transition={{
         type: "spring",
-        stiffness: 200,
-        damping: 20,
-        mass: 0.72,
+        stiffness: 145,
+        damping: 18,
+        mass: 0.85,
       }}
       className="fixed bottom-5 left-4 sm:bottom-6 sm:left-6 z-[10050] select-none pointer-events-none flex flex-col items-start gap-2.5 will-change-transform"
     >
-      {/* ── STATE 3: COMPACT ROAMING CO-BROWSING FLOATING PILL (MINI MODE) ── */}
+      {/* ── STATE 3: COMPACT ROAMING CO-BROWSING PILL (MINI MODE) ── */}
       <AnimatePresence>
         {viewMode === "mini" && (
           <motion.div
-            key="luno-voice-mini"
+            key="luni-mini"
             dir="rtl"
             initial={{ opacity: 0, y: 16, scale: 0.9 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.9 }}
-            transition={{ type: "spring", stiffness: 380, damping: 26 }}
+            transition={{ type: "spring", stiffness: 360, damping: 25 }}
             className="pointer-events-auto w-[290px] sm:w-[335px] rounded-2xl bg-white/95 dark:bg-zinc-950/95 backdrop-blur-2xl border border-zinc-200/90 dark:border-zinc-800 shadow-[0_20px_50px_rgba(0,0,0,0.24)] overflow-hidden text-right cursor-grab active:cursor-grabbing"
           >
             <div className="p-3.5">
-              {/* Mini Top Status & Live Equalizer */}
+              {/* Top Status & Live Equalizer */}
               <div className="flex items-center justify-between gap-2 mb-2">
                 <div className="flex items-center gap-2 min-w-0">
                   {mascotState === "speaking" || mascotState === "listening" ? (
@@ -1211,7 +1375,7 @@ export function LunoVoiceCopilot() {
                       }`}
                     />
                   )}
-                  <span className="text-[11px] font-bold text-zinc-700 dark:text-zinc-200 truncate">
+                  <span className="text-[11px] font-extrabold text-zinc-800 dark:text-zinc-100 truncate">
                     {statusLabel}
                   </span>
                 </div>
@@ -1220,7 +1384,7 @@ export function LunoVoiceCopilot() {
                   <button
                     type="button"
                     onClick={toggleVoiceGender}
-                    title="تبديل نوع الصوت (أنثوي / ذكوري)"
+                    title="تبديل صوت لوني (أنثوي / ذكوري)"
                     className="px-2 py-1 rounded-lg text-[10px] font-bold bg-zinc-100 hover:bg-zinc-200 dark:bg-zinc-900 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
                   >
                     {voiceGender === "female" ? "أنثوي" : "ذكوري"}
@@ -1253,10 +1417,10 @@ export function LunoVoiceCopilot() {
                   <button
                     type="button"
                     onClick={() => {
-                      setStageZone("dock");
+                      flyMascotTo(0, 0, "none");
                       setViewMode("expanded");
                     }}
-                    title="توسيع نافذة المساعد"
+                    title="توسيع نافذة لوني"
                     className="p-1.5 rounded-lg text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
                   >
                     <Maximize2 size={13} />
@@ -1273,7 +1437,7 @@ export function LunoVoiceCopilot() {
                 </div>
               </div>
 
-              {/* Live Subtitle Text */}
+              {/* Live Subtitle / Live Heard Text */}
               <p className="text-xs sm:text-[13px] leading-relaxed font-semibold text-zinc-800 dark:text-zinc-100 line-clamp-3">
                 {interimTranscript || liveSubtitle}
               </p>
@@ -1291,7 +1455,7 @@ export function LunoVoiceCopilot() {
                 </motion.div>
               )}
 
-              {/* Quick Mic / Interrupt Footer */}
+              {/* Quick Mic / Instant Send / Mute Footer */}
               <div className="mt-2.5 pt-2 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between gap-2">
                 <button
                   type="button"
@@ -1305,10 +1469,17 @@ export function LunoVoiceCopilot() {
                   }`}
                 >
                   {mascotState === "listening" ? (
-                    <>
-                      <MicOff size={12} />
-                      <span>إيقاف المايك</span>
-                    </>
+                    interimTranscript ? (
+                      <>
+                        <Send size={11} className="rtl:scale-x-[-1]" />
+                        <span>ابعت دلوقتي</span>
+                      </>
+                    ) : (
+                      <>
+                        <MicOff size={12} />
+                        <span>إيقاف المايك</span>
+                      </>
+                    )
                   ) : mascotState === "speaking" ? (
                     <>
                       <Mic size={12} />
@@ -1317,7 +1488,7 @@ export function LunoVoiceCopilot() {
                   ) : (
                     <>
                       <Mic size={12} />
-                      <span>اضغط واتكلم</span>
+                      <span>اتكلم مع {MASCOT_NAME}</span>
                     </>
                   )}
                 </button>
@@ -1343,11 +1514,11 @@ export function LunoVoiceCopilot() {
         )}
       </AnimatePresence>
 
-      {/* ── STATE 2: EXPANDED VOICE & CO-BROWSING CARD ── */}
+      {/* ── STATE 2: EXPANDED CARD ── */}
       <AnimatePresence>
         {viewMode === "expanded" && (
           <motion.div
-            key="luno-voice-expanded"
+            key="luni-expanded"
             dir="rtl"
             initial={{ opacity: 0, y: 20, scale: 0.94 }}
             animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -1408,7 +1579,7 @@ export function LunoVoiceCopilot() {
                 <button
                   type="button"
                   onClick={() => setViewMode("mini")}
-                  title="تصغير لفقاعة متحركة"
+                  title="خلي لوني يتحرك في الشاشة"
                   className="p-1.5 rounded-full text-zinc-500 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-900 transition-colors cursor-pointer"
                 >
                   <Minimize2 size={13} />
@@ -1426,23 +1597,30 @@ export function LunoVoiceCopilot() {
 
             {/* Hero Mascot Section */}
             <div className="px-5 pt-4 pb-3 text-center flex flex-col items-center bg-gradient-to-b from-zinc-50/90 to-transparent dark:from-zinc-900/50 dark:to-transparent">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 text-[10px] font-black tracking-wide mb-1.5">
+                <span>{MASCOT_NAME}</span>
+                <span className="opacity-50">•</span>
+                <span>LUNI</span>
+              </div>
               <h3 className="text-base font-black text-zinc-900 dark:text-white tracking-tight">
                 أهلاً بيك في LUNO Store
               </h3>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 mb-2">
-                قولي بتدور على إيه وأنا أفتحهولك وأختارلك مقاسك
+                قولي بتدور على إيه وأنا هفتحلك اللبس وأختارلك مقاسك
               </p>
 
               <button
                 type="button"
                 onClick={handleToggleVoiceCall}
                 className="relative group focus:outline-none cursor-pointer my-1"
-                aria-label="تحدث مع مساعد لونو الصوتي"
+                aria-label="تحدث مع لوني"
               >
                 <LunoVoiceMascot
                   state={mascotState}
                   size="lg"
                   lookDir={lookDir}
+                  flyTilt={flyTilt}
+                  trick={trick}
                   actionPulse={actionPulse}
                 />
               </button>
@@ -1461,17 +1639,17 @@ export function LunoVoiceCopilot() {
                 {mascotState === "listening" ? (
                   <>
                     <MicOff size={14} />
-                    <span>بيسمعك... اضغط للإيقاف</span>
+                    <span>{MASCOT_NAME} بيسمعك... اضغط للإرسال</span>
                   </>
                 ) : mascotState === "speaking" ? (
                   <>
                     <Square size={12} />
-                    <span>بيتكلم... اضغط للمقاطعة</span>
+                    <span>{MASCOT_NAME} بيتكلم... اضغط للمقاطعة</span>
                   </>
                 ) : (
                   <>
                     <Mic size={14} />
-                    <span>{speechSupported ? "اضغط واتكلم معايا" : "المتصفح يدعم الكتابة فقط"}</span>
+                    <span>{speechSupported ? `اضغط واتكلم مع ${MASCOT_NAME}` : "اكتب سؤالك للوني"}</span>
                   </>
                 )}
               </button>
@@ -1550,7 +1728,7 @@ export function LunoVoiceCopilot() {
               <button
                 type="button"
                 onClick={handleToggleVoiceCall}
-                title="تحدث بالصوت"
+                title={`تحدث مع ${MASCOT_NAME}`}
                 className={`w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 transition-all cursor-pointer ${
                   mascotState === "listening"
                     ? "bg-emerald-600 text-white"
@@ -1564,7 +1742,7 @@ export function LunoVoiceCopilot() {
                 type="text"
                 value={inputText}
                 onChange={(e) => setInputText(e.target.value)}
-                placeholder="اكتب سؤالك أو اتكلم..."
+                placeholder={`اسأل ${MASCOT_NAME} أو اتكلم بالصوت...`}
                 className="flex-1 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 rounded-full px-3.5 py-2 text-xs text-zinc-900 dark:text-white placeholder:text-zinc-400 focus:outline-none focus:ring-2 focus:ring-zinc-900 dark:focus:ring-white"
               />
 
@@ -1581,17 +1759,19 @@ export function LunoVoiceCopilot() {
         )}
       </AnimatePresence>
 
-      {/* ── FLOATING MARSHMALLOW MASCOT LAUNCHER / ROAMING AVATAR ── */}
+      {/* ── FLOATING LUNI AVATAR + NAME BADGE ── */}
       <motion.div
         className="pointer-events-auto relative flex items-center gap-2.5"
         animate={
           mascotState === "speaking" && viewMode === "mini"
-            ? { x: [0, 8, -4, 6, 0], y: [0, -5, 2, -4, 0] }
-            : { x: 0, y: 0 }
+            ? { x: [0, 14, -8, 10, 0], y: [0, -8, 3, -6, 0] }
+            : viewMode === "mini" && mascotState === "idle"
+              ? { x: [0, 6, -6, 0], y: [0, -4, 2, 0] }
+              : { x: 0, y: 0 }
         }
         transition={{
-          duration: 2.2,
-          repeat: mascotState === "speaking" && viewMode === "mini" ? Infinity : 0,
+          duration: mascotState === "speaking" ? 2.4 : 4.2,
+          repeat: viewMode === "mini" && mascotState !== "listening" ? Infinity : 0,
           ease: "easeInOut",
         }}
       >
@@ -1600,6 +1780,7 @@ export function LunoVoiceCopilot() {
           onClick={() => {
             unlockAudioOnGesture();
             if (viewMode === "closed") {
+              triggerTrick("wave", 800);
               setViewMode("expanded");
             } else if (viewMode === "mini") {
               handleToggleVoiceCall();
@@ -1607,15 +1788,17 @@ export function LunoVoiceCopilot() {
               setViewMode("mini");
             }
           }}
-          whileHover={{ scale: 1.09 }}
+          whileHover={{ scale: 1.1 }}
           whileTap={{ scale: 0.92 }}
-          aria-label="مساعد لونو الصوتي"
+          aria-label={`تحدث مع ${MASCOT_NAME}`}
           className="relative group flex items-center justify-center rounded-full focus:outline-none cursor-pointer"
         >
           <LunoVoiceMascot
             state={viewMode === "closed" ? "idle" : mascotState}
             size="md"
             lookDir={lookDir}
+            flyTilt={flyTilt}
+            trick={trick}
             actionPulse={actionPulse}
           />
 
@@ -1637,16 +1820,17 @@ export function LunoVoiceCopilot() {
             type="button"
             initial={{ opacity: 0, x: -8 }}
             animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 1.0 }}
+            transition={{ delay: 0.8 }}
             onClick={() => {
               unlockAudioOnGesture();
+              triggerTrick("wave", 800);
               setViewMode("expanded");
             }}
             dir="rtl"
-            className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-white/95 dark:bg-zinc-950/95 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 shadow-lg text-xs font-bold text-zinc-900 dark:text-white hover:scale-[1.03] transition-transform cursor-pointer"
+            className="hidden sm:inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-white/95 dark:bg-zinc-950/95 backdrop-blur-xl border border-zinc-200 dark:border-zinc-800 shadow-lg text-xs font-extrabold text-zinc-900 dark:text-white hover:scale-[1.03] transition-transform cursor-pointer"
           >
             <Mic size={13} className="text-zinc-700 dark:text-zinc-300" />
-            <span>اتكلم مع مساعد لونو</span>
+            <span>اتكلم مع {MASCOT_NAME}</span>
           </motion.button>
         )}
       </motion.div>

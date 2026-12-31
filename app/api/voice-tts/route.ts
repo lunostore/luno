@@ -26,9 +26,10 @@ function prepareEgyptianCodeSwitchText(text: string): string {
     .replace(/[*_`#~•|]/g, " ")
     .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
     .replace(/ج\.م/g, "جنيه")
-    // Ensure crisp Cairo brand & size code-switching pronunciation
+    // Ensure crisp Cairo brand, mascot name (Luni / لوني) & code-switching pronunciation
     .replace(/لونو ستور/g, "Luno Store")
     .replace(/لونو/g, "Luno")
+    .replace(/لوني/g, "لُوني")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 420);
@@ -50,7 +51,7 @@ async function synthesizeWithHuggingFaceEgyptian(
   gender: "female" | "male"
 ): Promise<{ audio: Buffer; mimeType: string; voiceName: string } | null> {
   const voice = gender === "male" ? "Male" : "Female";
-  const speed = 1.22;
+  const speed = 1.12;
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 14000);

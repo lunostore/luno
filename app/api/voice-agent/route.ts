@@ -498,12 +498,12 @@ function runSmartCatalogFallback(
   const q = normalizeArabicText(toWesternDigits(userText));
 
   // Greetings / small talk
-  if (/ازيك|عامل ايه|عامله ايه|اخبارك|اهلا|سلام|هاي|الو|مرحبا|صباح|مساء|hello|hi/.test(q)) {
+  if (/ازيك|عامل ايه|عامله ايه|اخبارك|اهلا|سلام|هاي|الو|مرحبا|صباح|مساء|اسمك|انت مين|انتي مين|لوني|hello|hi/.test(q)) {
     const names = products.slice(0, 3).map((p) => p.name).join(" و");
     return {
       reply: isFemale
-        ? `الحمد لله بخير! عندنا حالياً ${names || "تشكيلة جديدة تحفة"}. تحب أفتحلك أنهي واحد؟`
-        : `الحمد لله تمام! عندنا حالياً ${names || "تشكيلة جديدة تحفة"}. تحب أفتحلك أنهي واحد؟`,
+        ? `أهلاً بيك! أنا لوني، صاحبتك في Luno Store. عندنا دلوقتي ${names || "تشكيلة تحفة"}، تحب أفتحلك أنهي واحد؟`
+        : `أهلاً بيك! أنا لوني، صاحبك في Luno Store. عندنا دلوقتي ${names || "تشكيلة تحفة"}، تحب أفتحلك أنهي واحد؟`,
       mood: "happy",
       actions: [],
       provider: "Luno Smart Fallback",
@@ -562,7 +562,7 @@ async function callValTownLlm(
   isFemale: boolean
 ): Promise<VoiceAgentResponse | null> {
   try {
-    const voiceStyleHint = `تعليمات مهمة للرد الصوتي فقط: رد بجملة أو جملتين قصيرتين جداً (أقل من 22 كلمة) باللهجة المصرية القاهرية العامية الطبيعية (${isFemale ? "بصيغة بنت مصرية ودودة" : "بصيغة شاب مصري ودود"})، بدون إيموجي أو روابط. أجب مباشرة على سؤال العميل الأخير.`;
+    const voiceStyleHint = `تعليمات مهمة للرد الصوتي فقط: اسمك "لوني" مساعد متجر Luno Store. رد بسلاسة في جملة أو جملتين قصيرتين (أقل من 22 كلمة) باللهجة المصرية القاهرية العامية الطبيعية الودودة (${isFemale ? "بصيغة بنت مصرية دمها خفيف" : "بصيغة شاب مصري دمه خفيف"})، بدون إيموجي أو روابط. أجب مباشرة على سؤال العميل الأخير.`;
 
     const augmentedMessages = [
       ...messages.slice(-5).map((m) => ({ role: m.role, content: m.content })),
@@ -680,8 +680,8 @@ export async function POST(req: Request) {
       ? products.find((p) => p.id === ctx.activeProductId) || null
       : null;
 
-    const systemPrompt = `أنت المساعد الصوتي الذكي لمتجر الملابس المصري "Luno Store" (${isFemale ? "بنت مصرية ودودة" : "شاب مصري ودود"}).
-ردك الصوتي لازم يكون قصير جداً وطبيعي وسريع بالعامية المصرية القاهرية (جملة أو جملتين بحد أقصى 22 كلمة، بدون إيموجي أو روابط).
+    const systemPrompt = `اسمك "لوني" (Luni)، المساعد الصوتي الذكي وخفيف الدم لمتجر الملابس المصري "Luno Store" (${isFemale ? "بنت مصرية ودودة" : "شاب مصري ودود"}).
+ردك الصوتي لازم يكون سلس وطبيعي وقصير بالعامية المصرية القاهرية (جملة أو جملتين بحد أقصى 22 كلمة، بدون إيموجي أو روابط).
 أرجع JSON فقط:
 {"reply":"...","mood":"happy"|"excited"|"thinking"|"calm","actions":[...]}
 الأوامر المتاحة في actions:
