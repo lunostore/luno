@@ -149,6 +149,14 @@ function getEffectivePrice(p: Product): number {
   return p.salePrice && p.salePrice < p.price ? p.salePrice : p.price;
 }
 
+function detectUserLanguage(text: string): "en" | "ar" | "mix" {
+  const arChars = (text.match(/[\u0600-\u06FF]/g) || []).length;
+  const enChars = (text.match(/[a-zA-Z]/g) || []).length;
+  if (enChars >= 3 && arChars === 0) return "en";
+  if (enChars >= 3 && arChars >= 3) return "mix";
+  return "ar";
+}
+
 function extractBodyMeasurements(text: string): BodyProfile {
   const cleaned = toWesternDigits(normalizeArabicText(text));
   const result: BodyProfile = {};
@@ -289,8 +297,10 @@ function tryDeterministicStoreAction(
   userText: string,
   products: Product[],
   ctx: IncomingContext,
-  isFemale: boolean
+  isFemale: boolean,
+  lang: "en" | "ar" | "mix"
 ): VoiceAgentResponse | null {
+  const isEn = lang === "en";
   const q = normalizeArabicText(toWesternDigits(userText));
   const activeProduct = ctx.activeProductId
     ? products.find((p) => p.id === ctx.activeProductId) || null
@@ -299,11 +309,13 @@ function tryDeterministicStoreAction(
   const actions: VoiceAction[] = [];
 
   // 1. Quiet / Stop
-  if (/اسكت|اسكتي|بس كفايه|كفايه|اخرس|وقف|وقفي|اقفل|اقفلي|صمت|stop|mute|quiet/.test(q)) {
+  if (/اسكت|اسكتي|بس كفايه|كفايه|اخرس|وقف|وقفي|اقفل|اقفلي|صمت|stop|mute|quiet|shut up/.test(q)) {
     return {
-      reply: isFemale
-        ? "تمام، أنا موجودة في أي وقت تحتاجني."
-        : "تمام، أنا موجود في أي وقت تحتاجني.",
+      reply: isEn
+        ? "Got it! I'm right here whenever you need me."
+        : isFemale
+          ? "تمام، أنا موجودة في أي وقت تحتاجني."
+          : "تمام، أنا موجود في أي وقت تحتاجني.",
       mood: "calm",
       actions: [{ type: "pause_listening" }],
       provider: "Luno Action Engine",
@@ -314,9 +326,13 @@ function tryDeterministicStoreAction(
   if (/ارقص|ارقصي|رقص|العب|العبي|اتشقلب|شقلب|نط|حفله|dance|party|flip|play/.test(q)) {
     const isFlip = /اتشقلب|شقلب|flip/.test(q);
     return {
-      reply: isFlip
-        ? "أحلى شقلبة لعيونك! شفت الحركة دي في Luno Store؟"
-        : "يلا بينا حفلة رقص في Luno Store! إيه رأيك في حركات لوني؟",
+      reply: isEn
+        ? isFlip
+          ? "Watch this backflip! How's that for a Luno Store move?"
+          : "Let's get this dance party started at Luno Store!"
+        : isFlip
+          ? "أحلى شقلبة لعيونك! شفت الحركة دي في Luno Store؟"
+          : "يلا بينا حفلة رقص في Luno Store! إيه رأيك في حركات لوني؟",
       mood: "excited",
       actions: [{ type: "play_dance", style: isFlip ? "backflip" : "dance" }],
       provider: "Luno Action Engine",
@@ -347,6 +363,17 @@ function tryDeterministicStoreAction(
       });
     }
 
+    if (isEn) {
+      return {
+        reply: recSize
+          ? `At ${merged.weightKg ? `${merged.weightKg} kg` : `${merged.heightCm} cm`}, your best fit is ${recSize}. Want me to add it to your cart?`
+          : "Got your measurements saved! Tell me which piece you like and I'll pick your exact size.",
+        mood: "happy",
+        actions,
+        provider: "Luno Action Engine",
+      };
+    }
+
     const weightStr = merged.weightKg ? `بوزنك ${merged.weightKg} كيلو` : `بطولك ${merged.heightCm} سنتي`;
     return {
       reply: recSize
@@ -359,17 +386,21 @@ function tryDeterministicStoreAction(
   }
 
   // 3. Checkout
-  if (/كمل الطلب|اكمل الطلب|شيك اوت|الشيك اوت|ادفع|الدفع|اطلب الان|اتمام الطلب|checkout/.test(q)) {
+  if (/كمل الطلب|اكمل الطلب|شيك اوت|الشيك اوت|ادفع|الدفع|اطلب الان|اتمام الطلب|checkout|pay now/.test(q)) {
     if (!ctx.cartItems || ctx.cartItems.length === 0) {
       return {
-        reply: "السلة فاضية دلوقتي! قولي أي تيشيرت عاجبك نضيفه الأول.",
+        reply: isEn
+          ? "Your cart is empty right now! Tell me which piece you'd like to check out first."
+          : "السلة فاضية دلوقتي! قولي أي تيشيرت عاجبك نضيفه الأول.",
         mood: "calm",
         actions: [],
         provider: "Luno Action Engine",
       };
     }
     return {
-      reply: "حاضر! هوديك لصفحة إتمام الطلب حالاً.",
+      reply: isEn
+        ? "Taking you straight to checkout now!"
+        : "حاضر! هوديك لصفحة إتمام الطلب حالاً.",
       mood: "excited",
       actions: [{ type: "go_to_checkout" }],
       provider: "Luno Action Engine",
@@ -377,7 +408,7 @@ function tryDeterministicStoreAction(
   }
 
   // 4. Add to Cart
-  if (/ضيف|ضيفي|اضف|حطه|حطي|ضيفهولي|ضيفولي|ضفيهولي|اشتريه|عايزه في السله|add to cart/.test(q)) {
+  if (/ضيف|ضيفي|اضف|حطه|حطي|ضيفهولي|ضيفولي|ضفيهولي|اشتريه|عايزه في السله|add to cart|add it|buy it/.test(q)) {
     const matched = findBestProductMatch(userText, products);
     const target = activeProduct || matched?.product || products[0];
     if (!target) return null;
@@ -400,13 +431,19 @@ function tryDeterministicStoreAction(
     });
 
     const newCount = (ctx.cartItems?.reduce((s, i) => s + i.quantity, 0) || 0) + 1;
-    const upsell =
+    const upsellAr =
       ctx.bundleEnabled && ctx.bundleQty && ctx.discountPerBundle && newCount === ctx.bundleQty - 1
         ? ` لو ضفت قطعة كمان تاخد خصم ${ctx.discountPerBundle} جنيه!`
         : "";
+    const upsellEn =
+      ctx.bundleEnabled && ctx.bundleQty && ctx.discountPerBundle && newCount === ctx.bundleQty - 1
+        ? ` Add one more piece to unlock ${ctx.discountPerBundle} EGP off!`
+        : "";
 
     return {
-      reply: `ضفت ${target.name} مقاس ${chosenSize} للسلة!${upsell} تحب تشوف حاجة تانية؟`,
+      reply: isEn
+        ? `Added ${target.name} in size ${chosenSize} to your cart!${upsellEn} Want to see anything else?`
+        : `ضفت ${target.name} مقاس ${chosenSize} للسلة!${upsellAr} تحب تشوف حاجة تانية؟`,
       mood: "excited",
       actions,
       provider: "Luno Action Engine",
@@ -418,18 +455,26 @@ function tryDeterministicStoreAction(
     const items = ctx.cartItems || [];
     if (items.length === 0) {
       return {
-        reply: "السلة فاضية دلوقتي، تحب أوريك أحدث تشكيلة في Luno Store؟",
+        reply: isEn
+          ? "Your cart is currently empty. Want to see our latest Luno Store drops?"
+          : "السلة فاضية دلوقتي، تحب أوريك أحدث تشكيلة في Luno Store؟",
         mood: "calm",
         actions: [{ type: "open_cart" }],
         provider: "Luno Action Engine",
       };
     }
-    const names = items.map((i) => i.name).join("، و");
+    const names = items.map((i) => i.name).join(isEn ? ", and " : "، و");
     const totalAfter = Math.max(0, (ctx.cartTotal || 0) - (ctx.bundleDiscount || 0));
     const discountNote =
-      ctx.bundleDiscount && ctx.bundleDiscount > 0 ? ` بعد خصم ${ctx.bundleDiscount} جنيه` : "";
+      ctx.bundleDiscount && ctx.bundleDiscount > 0
+        ? isEn
+          ? ` after your ${ctx.bundleDiscount} EGP bundle discount`
+          : ` بعد خصم ${ctx.bundleDiscount} جنيه`
+        : "";
     return {
-      reply: `السلة فيها ${names}، الإجمالي ${totalAfter} جنيه${discountNote}. نكمل الطلب؟`,
+      reply: isEn
+        ? `Your cart has ${names}, totaling ${totalAfter} EGP${discountNote}. Ready to checkout?`
+        : `السلة فيها ${names}، الإجمالي ${totalAfter} جنيه${discountNote}. نكمل الطلب؟`,
       mood: "happy",
       actions: [{ type: "open_cart" }],
       provider: "Luno Action Engine",
@@ -439,40 +484,56 @@ function tryDeterministicStoreAction(
   // 6. Reviews / All products
   if (/تقييم|اراء|العملاء|ريفيو|reviews/.test(q)) {
     return {
-      reply: "حاضر، دي آراء عملاء Luno Store!",
+      reply: isEn ? "Opening our Luno Store customer reviews now!" : "حاضر، دي آراء عملاء Luno Store!",
       mood: "happy",
       actions: [{ type: "open_page", path: "/reviews" }],
       provider: "Luno Action Engine",
     };
   }
 
-  if (/كل المنتجات|اعرض الكل|رجع كل|جميع المنتجات|الغاء الفلتر|all products/.test(q)) {
+  if (/كل المنتجات|اعرض الكل|رجع كل|جميع المنتجات|الغاء الفلتر|all products|show everything|show all/.test(q)) {
     return {
-      reply: "دي كل تشكيلة Luno Store!",
+      reply: isEn ? "Here is the full Luno Store collection!" : "دي كل تشكيلة Luno Store!",
       mood: "happy",
       actions: [{ type: "filter_products", clear: true }],
       provider: "Luno Action Engine",
     };
   }
 
-  // 7. Specific Product Open (high confidence match by name/color/ordinal)
+  // 7. Specific Product Open (also answers price & material cleanly!)
   const maxPrice = extractMaxPrice(userText);
   const matchedProduct = findBestProductMatch(userText, products);
-  if (matchedProduct && matchedProduct.score >= 6 && !maxPrice) {
+  if (matchedProduct && matchedProduct.score >= 5 && !maxPrice) {
     const p = matchedProduct.product;
     const price = getEffectivePrice(p);
     const recSize = recommendSizeForProduct(profile, p);
+    const asksMaterial = /خامه|خامته|قماش|قطن|material|fabric|cotton/.test(q);
     actions.push({
       type: "open_product",
       productId: p.id,
       colorName: matchedProduct.matchedColor,
       size: recSize || undefined,
     });
+
+    if (isEn) {
+      const matNote = asksMaterial ? ` Made from ${p.material || "100% premium cotton"}.` : "";
+      const sizeHint = recSize
+        ? ` Your fit is ${recSize}. Want me to add it to your cart?`
+        : " Tell me your height and weight if you want your exact size!";
+      return {
+        reply: `Here's the ${p.name} for ${price} EGP.${matNote}${sizeHint}`,
+        mood: "happy",
+        actions,
+        provider: "Luno Action Engine",
+      };
+    }
+
+    const matNoteAr = asksMaterial ? ` خامته ${p.material || "قطن فاخر 100%"}.` : "";
     const sizeHint = recSize
-      ? `، مقاسك فيه ${recSize}. تحب أضيفه للسلة؟`
-      : ` وسعره ${price} جنيه. قولي طولك ووزنك أختارلك مقاسك!`;
+      ? ` مقاسك فيه ${recSize}، تحب أضيفه للسلة؟`
+      : " قولي طولك ووزنك أختارلك مقاسك!";
     return {
-      reply: `ده ${p.name}${sizeHint}`,
+      reply: `ده ${p.name} بـ ${price} جنيه.${matNoteAr}${sizeHint}`,
       mood: "happy",
       actions,
       provider: "Luno Action Engine",
@@ -480,12 +541,12 @@ function tryDeterministicStoreAction(
   }
 
   // 8. Category / Price Filter
-  const categoryKeywords: Array<{ regex: RegExp; query: string; label: string }> = [
-    { regex: /هودي|هوديز|سويت شيرت|hoodie/, query: "هودي", label: "قسم الهوديز" },
-    { regex: /تيشيرت|تيشيرتات|تي شيرت|tshirt|t shirt|tee/, query: "تيشيرت", label: "قسم التيشيرتات" },
-    { regex: /بنطلون|بناطيل|كارجو|جينز|pants|cargo|jeans/, query: "بنطلون", label: "قسم البناطيل" },
-    { regex: /جاكيت|جاكيتات|jacket/, query: "جاكيت", label: "قسم الجواكت" },
-    { regex: /شورت|شورتات|short/, query: "شورت", label: "قسم الشورتات" },
+  const categoryKeywords: Array<{ regex: RegExp; query: string; label: string; labelEn: string }> = [
+    { regex: /هودي|هوديز|سويت شيرت|hoodie/, query: "هودي", label: "قسم الهوديز", labelEn: "Hoodies" },
+    { regex: /تيشيرت|تيشيرتات|تي شيرت|tshirt|t shirt|tee/, query: "تيشيرت", label: "قسم التيشيرتات", labelEn: "T-Shirts" },
+    { regex: /بنطلون|بناطيل|كارجو|جينز|pants|cargo|jeans/, query: "بنطلون", label: "قسم البناطيل", labelEn: "Pants" },
+    { regex: /جاكيت|جاكيتات|jacket/, query: "جاكيت", label: "قسم الجواكت", labelEn: "Jackets" },
+    { regex: /شورت|شورتات|short/, query: "شورت", label: "قسم الشورتات", labelEn: "Shorts" },
   ];
   const matchedCat = categoryKeywords.find((c) => c.regex.test(q));
   if (matchedCat || maxPrice) {
@@ -500,16 +561,19 @@ function tryDeterministicStoreAction(
         : `منتجات أقل من ${maxPrice} ج.م`,
     });
     return {
-      reply: matchedCat
-        ? `دي ${matchedCat.label} اللي عندنا${maxPrice ? ` تحت ${maxPrice} جنيه` : ""}، أي واحد يعجبك قولي!`
-        : `دي المنتجات تحت ${maxPrice} جنيه، قولي إيه اللي عجبك!`,
+      reply: isEn
+        ? matchedCat
+          ? `Here are our ${matchedCat.labelEn}${maxPrice ? ` under ${maxPrice} EGP` : ""}. Which one catches your eye?`
+          : `Here are our pieces under ${maxPrice} EGP. Tell me which one to open!`
+        : matchedCat
+          ? `دي ${matchedCat.label} اللي عندنا${maxPrice ? ` تحت ${maxPrice} جنيه` : ""}، أي واحد يعجبك قولي!`
+          : `دي المنتجات تحت ${maxPrice} جنيه، قولي إيه اللي عجبك!`,
       mood: "happy",
       actions,
       provider: "Luno Action Engine",
     };
   }
 
-  // Return null -> let the REAL LLM (Gemini / Groq / Val Town) answer conversationally!
   return null;
 }
 
@@ -520,17 +584,21 @@ function runSmartCatalogFallback(
   userText: string,
   products: Product[],
   ctx: IncomingContext,
-  isFemale: boolean
+  isFemale: boolean,
+  lang: "en" | "ar" | "mix"
 ): VoiceAgentResponse {
+  const isEn = lang === "en";
   const q = normalizeArabicText(toWesternDigits(userText));
 
   // Greetings / small talk
-  if (/ازيك|عامل ايه|عامله ايه|اخبارك|اهلا|سلام|هاي|الو|مرحبا|صباح|مساء|اسمك|انت مين|انتي مين|لوني|hello|hi/.test(q)) {
-    const names = products.slice(0, 3).map((p) => p.name).join(" و");
+  if (/ازيك|عامل ايه|عامله ايه|اخبارك|اهلا|سلام|هاي|الو|مرحبا|صباح|مساء|اسمك|انت مين|انتي مين|لوني|hello|hi|hey|who are you/.test(q)) {
+    const names = products.slice(0, 3).map((p) => p.name).join(isEn ? ", " : " و");
     return {
-      reply: isFemale
-        ? `أهلاً بيك! أنا لوني، صاحبتك في Luno Store. عندنا دلوقتي ${names || "تشكيلة تحفة"}، تحب أفتحلك أنهي واحد؟`
-        : `أهلاً بيك! أنا لوني، صاحبك في Luno Store. عندنا دلوقتي ${names || "تشكيلة تحفة"}، تحب أفتحلك أنهي واحد؟`,
+      reply: isEn
+        ? `Hey! I'm Luni, your Luno Store stylist. We have ${names || "fresh streetwear drops"} right now — which one should I open for you?`
+        : isFemale
+          ? `أهلاً بيك! أنا لوني، صاحبتك في Luno Store. عندنا دلوقتي ${names || "تشكيلة تحفة"}، تحب أفتحلك أنهي واحد؟`
+          : `أهلاً بيك! أنا لوني، صاحبك في Luno Store. عندنا دلوقتي ${names || "تشكيلة تحفة"}، تحب أفتحلك أنهي واحد؟`,
       mood: "happy",
       actions: [],
       provider: "Luno Smart Fallback",
@@ -538,19 +606,25 @@ function runSmartCatalogFallback(
   }
 
   // Asking what products / prices / offers exist
-  if (/منتجات|عندكم ايه|عندك ايه|تشكيله|لبس|بكام|الاسعار|اسعار|سعر|خصم|عروض/.test(q)) {
+  if (/منتجات|عندكم ايه|عندك ايه|تشكيله|لبس|بكام|الاسعار|اسعار|سعر|خصم|عروض|products|what do you have|collection|prices|offers/.test(q)) {
     const summary = products
       .slice(0, 3)
-      .map((p) => `${p.name} بـ ${getEffectivePrice(p)} جنيه`)
-      .join("، و");
+      .map((p) => (isEn ? `${p.name} for ${getEffectivePrice(p)} EGP` : `${p.name} بـ ${getEffectivePrice(p)} جنيه`))
+      .join(isEn ? ", " : "، و");
     const offer =
       ctx.bundleEnabled && ctx.bundleQty && ctx.discountPerBundle
-        ? ` وعندنا خصم ${ctx.discountPerBundle} جنيه على كل ${ctx.bundleQty} قطع!`
+        ? isEn
+          ? ` Plus ${ctx.discountPerBundle} EGP off every ${ctx.bundleQty} pieces!`
+          : ` وعندنا خصم ${ctx.discountPerBundle} جنيه على كل ${ctx.bundleQty} قطع!`
         : "";
     return {
       reply: summary
-        ? `عندنا ${summary}.${offer} تحب أفتحلك أنهي واحد؟`
-        : "عندنا تشكيلة ملابس وستريت وير خامات قطن فاخرة، تحب تشوفهم؟",
+        ? isEn
+          ? `We have ${summary}.${offer} Which one would you like to see?`
+          : `عندنا ${summary}.${offer} تحب أفتحلك أنهي واحد؟`
+        : isEn
+          ? "We have premium cotton streetwear drops ready to explore!"
+          : "عندنا تشكيلة ملابس وستريت وير خامات قطن فاخرة، تحب تشوفهم؟",
       mood: "happy",
       actions: [{ type: "filter_products", clear: true }],
       provider: "Luno Smart Fallback",
@@ -558,21 +632,26 @@ function runSmartCatalogFallback(
   }
 
   // Shipping / payment
-  if (/الشحن|التوصيل|مصاريف|محافظ|دفع|فودافون|انستاباي|كاش/.test(q)) {
+  if (/الشحن|التوصيل|مصاريف|محافظ|دفع|فودافون|انستاباي|كاش|shipping|delivery|payment/.test(q)) {
     return {
-      reply: "الشحن لكل محافظات مصر من 55 جنيه خلال يومين لخمس أيام، ومتاح الدفع عند الاستلام وفودافون كاش وإنستاباي.",
+      reply: isEn
+        ? "We deliver across all of Egypt in 2 to 5 days starting at 55 EGP, with Cash on Delivery, Vodafone Cash, and InstaPay."
+        : "الشحن لكل محافظات مصر من 55 جنيه خلال يومين لخمس أيام، ومتاح الدفع عند الاستلام وفودافون كاش وإنستاباي.",
       mood: "happy",
       actions: [],
       provider: "Luno Smart Fallback",
     };
   }
 
-  // Anything else: actually mention a real product instead of repeating welcome!
   const topProd = products[0];
   return {
     reply: topProd
-      ? `سمعتك! تحب أوريك ${topProd.name} بـ ${getEffectivePrice(topProd)} جنيه، ولا تقولي طولك ووزنك أختارلك المقاس المناسب؟`
-      : "سمعتك! قولي اسم القطعة اللي بتدور عليها أو طولك ووزنك وأنا أساعدك فوراً.",
+      ? isEn
+        ? `Got it! Want to check out the ${topProd.name} for ${getEffectivePrice(topProd)} EGP, or tell me your height and weight for a size match?`
+        : `سمعتك! تحب أوريك ${topProd.name} بـ ${getEffectivePrice(topProd)} جنيه، ولا تقولي طولك ووزنك أختارلك المقاس المناسب؟`
+      : isEn
+        ? "Tell me which piece you're looking for or your height and weight and I'll help right away!"
+        : "سمعتك! قولي اسم القطعة اللي بتدور عليها أو طولك ووزنك وأنا أساعدك فوراً.",
     mood: "happy",
     actions: [],
     provider: "Luno Smart Fallback",
@@ -586,10 +665,14 @@ async function callValTownLlm(
   messages: Array<{ role: "user" | "assistant"; content: string }>,
   products: Product[],
   ctx: IncomingContext,
-  isFemale: boolean
+  isFemale: boolean,
+  lang: "en" | "ar" | "mix"
 ): Promise<VoiceAgentResponse | null> {
   try {
-    const voiceStyleHint = `تعليمات مهمة للرد الصوتي فقط: اسمك "لوني" مساعد متجر Luno Store. رد بسلاسة في جملة أو جملتين قصيرتين (أقل من 22 كلمة) باللهجة المصرية القاهرية العامية الطبيعية الودودة (${isFemale ? "بصيغة بنت مصرية دمها خفيف" : "بصيغة شاب مصري دمه خفيف"})، بدون إيموجي أو روابط. أجب مباشرة على سؤال العميل الأخير.`;
+    const voiceStyleHint =
+      lang === "en"
+        ? `IMPORTANT VOICE INSTRUCTION: Your name is Luni, the playful Luno Store stylist. Reply in natural, friendly English ONLY (1-2 very short sentences, under 22 words, no emojis or links). Answer the customer's question directly.`
+        : `تعليمات مهمة للرد الصوتي فقط: اسمك "لوني" مساعد متجر Luno Store. رد بسلاسة في جملة أو جملتين قصيرتين (أقل من 20 كلمة) باللهجة المصرية القاهرية العامية الطبيعية الودودة (${isFemale ? "بصيغة بنت مصرية دمها خفيف" : "بصيغة شاب مصري دمه خفيف"})، بدون إيموجي أو روابط. أجب مباشرة على سؤال العميل الأخير.`;
 
     const augmentedMessages = [
       ...messages.slice(-5).map((m) => ({ role: m.role, content: m.content })),
@@ -665,6 +748,7 @@ export async function POST(req: Request) {
     const messages = Array.isArray(body.messages) ? body.messages : [];
     const ctx: IncomingContext = body.context || {};
     const rawLastUserMessage = [...messages].reverse().find((m) => m.role === "user")?.content || "";
+    const userLang = detectUserLanguage(rawLastUserMessage);
     const lastUserMessage = repairMixedArabicEnglish(rawLastUserMessage);
     const isFemale = ctx.voiceGender !== "male";
 
@@ -680,10 +764,8 @@ export async function POST(req: Request) {
     const groqKey = process.env.GROQ_API_KEY || process.env.GROK_API_KEY;
 
     // ── Fast Path 0: Explicit Store Actions when NO direct Vercel LLM key is set ──
-    // (When Gemini/Groq keys ARE set on Vercel, LLM handles both conversation + actions;
-    // when they're not set, we catch explicit actions instantly in <5ms and route conversation to live Val Town AI!)
     if (!geminiKey && !groqKey) {
-      const quickAction = tryDeterministicStoreAction(lastUserMessage, products, ctx, isFemale);
+      const quickAction = tryDeterministicStoreAction(lastUserMessage, products, ctx, isFemale, userLang);
       if (quickAction) {
         return NextResponse.json({ ...quickAction, latencyMs: Date.now() - startedAt });
       }
@@ -826,13 +908,13 @@ export async function POST(req: Request) {
     }
 
     // ── Tier 3: Live Val Town AI (Already has live Gemini + Groq keys!) ──
-    const valTownResult = await callValTownLlm(trimmedHistory, products, ctx, isFemale);
+    const valTownResult = await callValTownLlm(trimmedHistory, products, ctx, isFemale, userLang);
     if (valTownResult) {
       return NextResponse.json({ ...valTownResult, latencyMs: Date.now() - startedAt });
     }
 
     // ── Tier 4: Smart Catalog-Aware Fallback (NEVER repeats welcome!) ──
-    const smartFallback = runSmartCatalogFallback(lastUserMessage, products, ctx, isFemale);
+    const smartFallback = runSmartCatalogFallback(lastUserMessage, products, ctx, isFemale, userLang);
     return NextResponse.json({ ...smartFallback, latencyMs: Date.now() - startedAt });
   } catch (err) {
     console.error("Voice agent API error:", err);

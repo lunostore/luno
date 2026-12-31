@@ -121,6 +121,19 @@ const QUICK_SUGGESTIONS = [
   "وريني السلة فيها إيه",
 ];
 
+const TICKLE_LINES_AR = [
+  "ههه بس يا عم بتزغزغني!",
+  "هاهاها كفاية زغزغة هقع من الضحك!",
+  "إيه ده بتزغزغني ليه يا صاحبي؟ ههه!",
+  "كفاية كفاية أنا حتة مارشميلو بتضحك بسرعة!",
+];
+
+const TICKLE_LINES_EN = [
+  "Haha hey! Stop tickling me!",
+  "Hehe I'm ticklish! Quit it!",
+  "Hahaha okay okay you got me!",
+];
+
 function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
   if (typeof window === "undefined") return null;
   const w = window as unknown as {
@@ -197,6 +210,7 @@ export function LunoVoiceCopilot() {
   const [trick, setTrick] = useState<MascotTrick>("none");
   const [lookDir, setLookDir] = useState<MascotLookDir>("center");
   const [micLevel, setMicLevel] = useState(0);
+  const [tickleBubble, setTickleBubble] = useState<string | null>(null);
   const [actionPulse, setActionPulse] = useState(0);
   const [viewport, setViewport] = useState({ w: 1200, h: 800 });
 
@@ -240,6 +254,15 @@ export function LunoVoiceCopilot() {
   const roamPosRef = useRef({ x: 0, y: 0 });
   const roamStepRef = useRef(0);
   const trickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tickleEnergyRef = useRef<{ dist: number; lastX: number; lastY: number; lastAt: number; lastSpokenAt: number; count: number }>({
+    dist: 0,
+    lastX: 0,
+    lastY: 0,
+    lastAt: 0,
+    lastSpokenAt: 0,
+    count: 0,
+  });
+  const tickleBubbleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSpokenUserTextRef = useRef<{ text: string; at: number }>({ text: "", at: 0 });
   const messagesRef = useRef<VoiceMessage[]>(messages);
   const messagesEndRef = useRef<HTMLDivElement>(null);
@@ -662,6 +685,7 @@ export function LunoVoiceCopilot() {
       stopAudioPlayback();
       stopListening();
       if (trickTimerRef.current) clearTimeout(trickTimerRef.current);
+      if (tickleBubbleTimerRef.current) clearTimeout(tickleBubbleTimerRef.current);
       cacheMap.forEach((u) => URL.revokeObjectURL(u));
       cacheMap.clear();
     };
@@ -1483,6 +1507,71 @@ export function LunoVoiceCopilot() {
     addLog,
   ]);
 
+  // ── Playful Mouse Tickle Interaction (Rubbing / hovering cursor over Luni!) ──
+  const handleMascotPointerMove = useCallback(
+    (e: React.PointerEvent<HTMLElement>) => {
+      const rect = e.currentTarget.getBoundingClientRect();
+      const relX = (e.clientX - rect.left) / Math.max(1, rect.width) - 0.5;
+      const relY = (e.clientY - rect.top) / Math.max(1, rect.height) - 0.5;
+
+      // Eyes follow the user's mouse cursor smoothly
+      if (relY < -0.25) setLookDir("up");
+      else if (relX > 0.14) setLookDir("right");
+      else if (relX < -0.14) setLookDir("left");
+      else setLookDir("center");
+
+      const now = Date.now();
+      const t = tickleEnergyRef.current;
+      if (now - t.lastAt > 450) {
+        t.dist = 0;
+      } else {
+        t.dist += Math.hypot(e.clientX - t.lastX, e.clientY - t.lastY);
+      }
+      t.lastX = e.clientX;
+      t.lastY = e.clientY;
+      t.lastAt = now;
+
+      // Trigger tickle giggle when mouse rubs over Luni (>= 36px motion)!
+      if (t.dist >= 36) {
+        t.dist = 0;
+        triggerTrick("tickle", 1450);
+        setActionPulse((p) => p + 1);
+
+        const lines = hearingMode === "en" ? TICKLE_LINES_EN : TICKLE_LINES_AR;
+        const line = lines[t.count % lines.length];
+        t.count += 1;
+
+        setTickleBubble(line);
+        if (tickleBubbleTimerRef.current) clearTimeout(tickleBubbleTimerRef.current);
+        tickleBubbleTimerRef.current = setTimeout(() => setTickleBubble(null), 2600);
+
+        if (viewMode === "mini") {
+          setLiveSubtitle(line);
+        }
+
+        // Speak giggle aloud if audio is unlocked & not currently busy/speaking (4.5s cooldown)
+        if (
+          audioUnlockedRef.current &&
+          !isMutedRef.current &&
+          !isProcessingRef.current &&
+          mascotState !== "listening" &&
+          mascotState !== "speaking" &&
+          now - t.lastSpokenAt > 4500
+        ) {
+          t.lastSpokenAt = now;
+          addLog("ACTION", `زغزغة لوني! ← "${line}"`);
+          void speakText(line, voiceGender);
+        }
+      }
+    },
+    [hearingMode, viewMode, mascotState, voiceGender, triggerTrick, speakText, addLog]
+  );
+
+  const handleMascotPointerLeave = useCallback(() => {
+    tickleEnergyRef.current.dist = 0;
+    setLookDir("center");
+  }, []);
+
   const handleTestVoiceAudio = useCallback(() => {
     unlockAudioOnGesture();
     startDanceParty("dance");
@@ -1928,8 +2017,10 @@ export function LunoVoiceCopilot() {
               <button
                 type="button"
                 onClick={handleToggleVoiceCall}
+                onPointerMove={handleMascotPointerMove}
+                onPointerLeave={handleMascotPointerLeave}
                 className="relative group focus:outline-none cursor-pointer my-1"
-                aria-label="تحدث مع لوني"
+                aria-label="تحدث مع لوني أو زغزغه بالماوس"
               >
                 <LunoVoiceMascot
                   state={mascotState}
@@ -2105,11 +2196,29 @@ export function LunoVoiceCopilot() {
               setViewMode("mini");
             }
           }}
+          onPointerMove={handleMascotPointerMove}
+          onPointerLeave={handleMascotPointerLeave}
           whileHover={{ scale: 1.12 }}
           whileTap={{ scale: 0.92 }}
           aria-label={`تحدث مع ${MASCOT_NAME}`}
           className="relative group flex items-center justify-center rounded-full focus:outline-none cursor-pointer"
         >
+          {/* Floating Giggle Bubble when Tickled on Screen! */}
+          <AnimatePresence>
+            {tickleBubble && viewMode !== "mini" && (
+              <motion.div
+                key={tickleBubble}
+                dir={hearingMode === "en" ? "ltr" : "rtl"}
+                initial={{ opacity: 0, y: 10, scale: 0.8 }}
+                animate={{ opacity: 1, y: -8, scale: 1 }}
+                exit={{ opacity: 0, y: -14, scale: 0.85 }}
+                className="pointer-events-none absolute -top-11 left-0 whitespace-nowrap px-3 py-1.5 rounded-2xl bg-white dark:bg-zinc-900 border border-rose-200 dark:border-rose-800 shadow-xl text-[11px] font-black text-zinc-900 dark:text-white z-20"
+              >
+                {tickleBubble}
+              </motion.div>
+            )}
+          </AnimatePresence>
+
           <LunoVoiceMascot
             state={viewMode === "closed" ? "idle" : mascotState}
             size="md"

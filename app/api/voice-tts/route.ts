@@ -270,7 +270,29 @@ export async function POST(req: Request) {
       });
     }
 
-    // 1. PRIMARY: Always-Free Hugging Face Egyptian Colloquial Neural TTS (Cairo Female & Male!)
+    // 1. PRIMARY FOR PURE ENGLISH: Ultra-fast Natural Native US Neural Voices (Andrew / Aria)
+    if (english) {
+      const enVoices = gender === "male" ? ["en-US-AndrewNeural", "en-US-GuyNeural"] : ["en-US-AriaNeural", "en-US-JennyNeural"];
+      for (const voice of enVoices) {
+        try {
+          const mp3 = await synthesizeWithEdgeEmergency(voice, cleaned);
+          const payload = { audio: mp3, mimeType: "audio/mpeg", voiceName: voice };
+          setTtsCache(cacheKey, payload);
+          return new NextResponse(new Uint8Array(mp3), {
+            status: 200,
+            headers: {
+              "Content-Type": "audio/mpeg",
+              "Cache-Control": "public, max-age=3600",
+              "X-Voice-Name": voice,
+            },
+          });
+        } catch {
+          // fall through
+        }
+      }
+    }
+
+    // 2. PRIMARY FOR ARABIC & MIXED AR+EN: Always-Free Hugging Face Egyptian Colloquial Neural TTS (Cairo Female & Male!)
     const hfResult = await synthesizeWithHuggingFaceEgyptian(cleaned, gender);
     if (hfResult) {
       setTtsCache(cacheKey, hfResult);

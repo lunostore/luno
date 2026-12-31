@@ -4,7 +4,7 @@ import { motion } from "framer-motion";
 
 export type MascotState = "idle" | "listening" | "thinking" | "speaking" | "excited" | "calm";
 export type MascotLookDir = "center" | "right" | "left" | "up";
-export type MascotTrick = "none" | "spin" | "backflip" | "hop" | "wave" | "wink" | "dance" | "moonwalk";
+export type MascotTrick = "none" | "spin" | "backflip" | "hop" | "wave" | "wink" | "dance" | "moonwalk" | "tickle";
 
 interface LunoVoiceMascotProps {
   state: MascotState;
@@ -44,6 +44,7 @@ export function LunoVoiceMascot({
   const isThinking = state === "thinking";
   const isExcited = state === "excited";
   const isDancing = trick === "dance" || trick === "moonwalk";
+  const isTickled = trick === "tickle";
   const isFlipping = trick === "backflip" || trick === "spin";
   const isFlying = Math.abs(flyTilt) > 1;
 
@@ -65,6 +66,33 @@ export function LunoVoiceMascot({
           animate={{ scale: 1.85, opacity: 0 }}
           transition={{ duration: 0.65, ease: "easeOut" }}
         />
+      )}
+
+      {/* Floating Laugh Bubbles ("ههه" / "هاها") When Tickled! */}
+      {isTickled && (
+        <div className="pointer-events-none absolute -inset-6 overflow-visible" aria-hidden="true">
+          <motion.span
+            className="absolute -left-2 top-0 text-[11px] font-black text-rose-500 bg-white/90 dark:bg-zinc-900/90 px-1.5 py-0.5 rounded-full shadow-sm"
+            animate={{ y: [6, -24], x: [0, -10], opacity: [0, 1, 0], rotate: [-14, 10] }}
+            transition={{ duration: 0.75, repeat: Infinity, ease: "easeOut" }}
+          >
+            ههه
+          </motion.span>
+          <motion.span
+            className="absolute -right-3 top-1 text-[11px] font-black text-amber-500 bg-white/90 dark:bg-zinc-900/90 px-1.5 py-0.5 rounded-full shadow-sm"
+            animate={{ y: [8, -26], x: [0, 12], opacity: [0, 1, 0], rotate: [12, -12] }}
+            transition={{ duration: 0.8, repeat: Infinity, delay: 0.22, ease: "easeOut" }}
+          >
+            هاها!
+          </motion.span>
+          <motion.span
+            className="absolute left-1/2 -top-3 text-[10px] font-black text-pink-500 bg-white/90 dark:bg-zinc-900/90 px-1.5 py-0.5 rounded-full shadow-sm"
+            animate={{ y: [4, -22], x: [-6, 6], opacity: [0, 1, 0] }}
+            transition={{ duration: 0.7, repeat: Infinity, delay: 0.42, ease: "easeOut" }}
+          >
+            بسس!
+          </motion.span>
+        </div>
       )}
 
       {/* Floating Musical Notes & Confetti Dots During Dance Party */}
@@ -195,7 +223,15 @@ export function LunoVoiceMascot({
       <motion.div
         className="relative w-full h-full flex items-center justify-center"
         animate={
-          trick === "backflip"
+          isTickled
+            ? {
+                x: [-5, 5, -6, 6, -4, 4, 0],
+                y: [0, -8, -2, -10, -3, -7, 0],
+                rotate: [-13, 13, -15, 14, -10, 10, 0],
+                scaleX: [1.1, 0.88, 1.12, 0.9, 1.08, 0.92, 1],
+                scaleY: [0.9, 1.12, 0.88, 1.1, 0.92, 1.08, 1],
+              }
+            : trick === "backflip"
             ? { rotate: [0, -360], y: [0, -28, -32, 0], scale: [1, 1.14, 1.06, 1] }
             : trick === "spin"
               ? { rotate: [0, 360], y: [0, -20, 0], scale: [1, 1.12, 1] }
@@ -222,7 +258,9 @@ export function LunoVoiceMascot({
                     : { rotate: flyTilt, scale: liveScaleBoost }
         }
         transition={
-          trick === "backflip" || trick === "spin"
+          isTickled
+            ? { duration: 0.34, repeat: Infinity, ease: "easeInOut" }
+            : trick === "backflip" || trick === "spin"
             ? { duration: 0.72, ease: [0.34, 1.56, 0.64, 1] }
             : trick === "dance"
               ? { duration: 0.62, repeat: Infinity, ease: "easeInOut" }
@@ -295,7 +333,7 @@ export function LunoVoiceMascot({
               </radialGradient>
             </defs>
 
-            {/* Left Expressive Waving / Party-Pumping Hand */}
+            {/* Left Expressive Waving / Party-Pumping / Tickle-Flapping Hand */}
             <motion.ellipse
               cx="16"
               cy="72"
@@ -305,7 +343,9 @@ export function LunoVoiceMascot({
               stroke="#DFDAD0"
               strokeWidth="1.5"
               animate={
-                isDancing
+                isTickled
+                  ? { cy: [78, 42, 76, 46, 78], rotate: [-42, 52, -38, 48, -42] }
+                  : isDancing
                   ? { cy: [78, 36, 78], rotate: [-35, 48, -35] }
                   : trick === "wave" || isExcited
                     ? { cy: [66, 40, 66, 40, 66], rotate: [-28, 42, -28, 42, -28] }
@@ -316,14 +356,14 @@ export function LunoVoiceMascot({
                         : { cy: [74, 68, 74], rotate: [-6, 6, -6] }
               }
               transition={{
-                duration: isDancing ? 0.38 : trick === "wave" ? 0.5 : isSpeaking ? 0.42 : 1.7,
+                duration: isTickled ? 0.22 : isDancing ? 0.38 : trick === "wave" ? 0.5 : isSpeaking ? 0.42 : 1.7,
                 repeat: Infinity,
                 ease: "easeInOut",
               }}
               style={{ transformOrigin: "26px 72px" }}
             />
 
-            {/* Right Expressive Waving / Alternating Party Hand */}
+            {/* Right Expressive Waving / Alternating Party / Tickle Hand */}
             <motion.ellipse
               cx="124"
               cy="72"
@@ -333,7 +373,9 @@ export function LunoVoiceMascot({
               stroke="#DFDAD0"
               strokeWidth="1.5"
               animate={
-                isDancing
+                isTickled
+                  ? { cy: [44, 78, 42, 76, 44], rotate: [52, -42, 48, -38, 52] }
+                  : isDancing
                   ? { cy: [36, 78, 36], rotate: [48, -35, 48] }
                   : trick === "wave" || isExcited
                     ? { cy: [66, 40, 66, 40, 66], rotate: [28, -42, 28, -42, 28] }
@@ -344,7 +386,7 @@ export function LunoVoiceMascot({
                         : { cy: [74, 68, 74], rotate: [6, -6, 6] }
               }
               transition={{
-                duration: isDancing ? 0.38 : trick === "wave" ? 0.5 : isSpeaking ? 0.42 : 1.7,
+                duration: isTickled ? 0.22 : isDancing ? 0.38 : trick === "wave" ? 0.5 : isSpeaking ? 0.42 : 1.7,
                 repeat: Infinity,
                 ease: "easeInOut",
               }}
@@ -362,32 +404,37 @@ export function LunoVoiceMascot({
             {/* Top Gloss Highlight */}
             <ellipse cx="53" cy="33" rx="23" ry="11" fill="url(#luniSheenGrad)" />
 
-            {/* Rosy Cheeks */}
+            {/* Rosy Cheeks (extra rosy when tickled!) */}
             <motion.ellipse
               cx="41"
               cy="69"
-              rx="7.5"
-              ry="4.2"
-              fill="#F49AA5"
+              rx={isTickled ? "10" : "7.5"}
+              ry={isTickled ? "5.8" : "4.2"}
+              fill={isTickled ? "#FB7185" : "#F49AA5"}
               animate={{
-                opacity: isDancing || isSpeaking || isExcited || isListening ? [0.5, 0.82, 0.5] : 0.36,
+                opacity: isTickled ? [0.75, 0.98, 0.75] : isDancing || isSpeaking || isExcited || isListening ? [0.5, 0.82, 0.5] : 0.36,
               }}
-              transition={{ duration: 0.55, repeat: Infinity }}
+              transition={{ duration: isTickled ? 0.28 : 0.55, repeat: Infinity }}
             />
             <motion.ellipse
               cx="99"
               cy="69"
-              rx="7.5"
-              ry="4.2"
-              fill="#F49AA5"
+              rx={isTickled ? "10" : "7.5"}
+              ry={isTickled ? "5.8" : "4.2"}
+              fill={isTickled ? "#FB7185" : "#F49AA5"}
               animate={{
-                opacity: isDancing || isSpeaking || isExcited || isListening ? [0.5, 0.82, 0.5] : 0.36,
+                opacity: isTickled ? [0.75, 0.98, 0.75] : isDancing || isSpeaking || isExcited || isListening ? [0.5, 0.82, 0.5] : 0.36,
               }}
-              transition={{ duration: 0.55, repeat: Infinity }}
+              transition={{ duration: isTickled ? 0.28 : 0.55, repeat: Infinity }}
             />
 
-            {/* Cool Streetwear Shades during Dance Party! */}
-            {isDancing ? (
+            {/* Tickled > < Laughing Eyes / Cool Dance Shades / Normal Eyes */}
+            {isTickled ? (
+              <g>
+                <path d="M44 52 L56 57 L44 62" stroke="#18181B" strokeWidth="4.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+                <path d="M96 52 L84 57 L96 62" stroke="#18181B" strokeWidth="4.4" strokeLinecap="round" strokeLinejoin="round" fill="none" />
+              </g>
+            ) : isDancing ? (
               <g>
                 <rect x="33" y="47" width="32" height="19" rx="7" fill="#111111" stroke="#D4B886" strokeWidth="1.6" />
                 <rect x="75" y="47" width="32" height="19" rx="7" fill="#111111" stroke="#D4B886" strokeWidth="1.6" />
@@ -438,8 +485,19 @@ export function LunoVoiceMascot({
               </motion.g>
             )}
 
-            {/* Smooth Reactive Lip-Sync / Party Smile Mouth */}
-            {isSpeaking ? (
+            {/* Smooth Reactive Lip-Sync / Tickle Giggle / Party Smile Mouth */}
+            {isTickled ? (
+              <g>
+                <motion.path
+                  d="M54 71 Q70 92 86 71 Z"
+                  fill="#18181B"
+                  animate={{ scaleY: [0.85, 1.15, 0.88, 1.12, 0.85] }}
+                  transition={{ duration: 0.25, repeat: Infinity }}
+                  style={{ transformOrigin: "70px 76px" }}
+                />
+                <ellipse cx="70" cy="82" rx="7" ry="3.5" fill="#FB7185" />
+              </g>
+            ) : isSpeaking ? (
               <g>
                 <motion.ellipse
                   cx="70"
