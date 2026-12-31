@@ -14,6 +14,11 @@ import { useTheme } from "@/features/theme/ThemeProvider";
 import { useBundleDiscount } from "@/hooks/useBundleDiscount";
 import { formatPrice, getDiscountPercentage } from "@/lib/utils";
 import type { Product, ProductVariant } from "@/types/product";
+import {
+  SELECT_VARIANT_EVENT,
+  normalizeArabicText,
+  type SelectVariantPayload,
+} from "@/features/voice-assistant/storefront-bus";
 import { Spinner } from "@/components/ui/Spinner";
 import { Badge } from "@/components/ui/Badge";
 
@@ -90,6 +95,51 @@ export default function ProductDetailClient({ overrideSlug, onClose }: { overrid
       );
     });
   }, []);
+
+  useEffect(() => {
+    if (!product) return;
+    const handleVoiceSelectVariant = (event: Event) => {
+      const detail = (event as CustomEvent<SelectVariantPayload>).detail;
+      if (!detail) return;
+      if (detail.productId && detail.productId !== product.id) return;
+
+      if (detail.colorName && product.variants?.length) {
+        const targetColor = normalizeArabicText(detail.colorName);
+        const matchedVariant = product.variants.find((v) =>
+          normalizeArabicText(v.colorName).includes(targetColor)
+        );
+        if (matchedVariant) {
+          setSelectedColor({
+            name: matchedVariant.colorName || "افتراضي",
+            hex: matchedVariant.colorHex || "#000000",
+            image: matchedVariant.image || product.mainImage || "",
+          });
+          setActiveImage(0);
+        }
+      }
+
+      if (detail.size) {
+        const targetSize = detail.size.trim().toUpperCase();
+        const activeVariant =
+          product.variants?.find(
+            (v) =>
+              v.colorName.toLowerCase() === (selectedColor?.name || "").toLowerCase()
+          ) || product.variants?.[0];
+        const matchedSize = activeVariant?.sizes?.find(
+          (s) =>
+            s.size.trim().toUpperCase() === targetSize ||
+            (targetSize === "XXL" && s.size.trim().toUpperCase() === "2XL") ||
+            (targetSize === "2XL" && s.size.trim().toUpperCase() === "XXL")
+        );
+        if (matchedSize) {
+          setSelectedSize(matchedSize.size);
+        }
+      }
+    };
+
+    window.addEventListener(SELECT_VARIANT_EVENT, handleVoiceSelectVariant);
+    return () => window.removeEventListener(SELECT_VARIANT_EVENT, handleVoiceSelectVariant);
+  }, [product, selectedColor?.name]);
 
   useEffect(() => {
     if (typeof window !== "undefined" && !onClose) {

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -8,6 +8,7 @@ import { z } from "zod";
 import { motion } from "framer-motion";
 import { Eye, EyeOff } from "lucide-react";
 import { signInAdmin } from "@/lib/firebase/auth";
+import { useAuth } from "@/features/auth/AuthProvider";
 import { toast } from "sonner";
 
 const loginSchema = z.object({
@@ -19,8 +20,33 @@ type LoginForm = z.infer<typeof loginSchema>;
 
 export default function AdminLoginPage() {
   const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  // If already signed in via Firebase Auth, sync HTTP-only admin session cookie automatically
+  useEffect(() => {
+    if (authLoading || !user) return;
+    let cancelled = false;
+    (async () => {
+      try {
+        const idToken = await user.getIdToken();
+        const res = await fetch("/api/admin/auth", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ idToken }),
+        });
+        if (!cancelled && res.ok) {
+          router.replace("/admin");
+        }
+      } catch {
+        // Stay on login page if session sync fails
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [user, authLoading, router]);
 
   const {
     register,
@@ -31,7 +57,16 @@ export default function AdminLoginPage() {
   const onSubmit = async (data: LoginForm) => {
     setLoading(true);
     try {
-      await signInAdmin(data.email, data.password);
+      const signedInUser = await signInAdmin(data.email, data.password);
+      const idToken = await signedInUser.getIdToken();
+      const sessionRes = await fetch("/api/admin/auth", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ idToken }),
+      });
+      if (!sessionRes.ok) {
+        throw new Error("تعذر إنشاء جلسة الإدارة الآمنة. يرجى المحاولة مرة أخرى.");
+      }
       toast.success("أهلاً بك! تم تسجيل الدخول بنجاح.");
       router.push("/admin");
     } catch (err: unknown) {

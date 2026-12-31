@@ -26,8 +26,9 @@ interface ChatMessage {
   provider?: string;
 }
 
-const CHATBOT_ENDPOINT =
-  process.env.NEXT_PUBLIC_CHATBOT_API_URL || "https://luno--d775de94945311f1a7231607ee4eb77e.web.val.run/";
+const PRIMARY_CHATBOT_ENDPOINT = process.env.NEXT_PUBLIC_CHATBOT_API_URL || "/api/chat";
+const FALLBACK_CHATBOT_ENDPOINT =
+  "https://luno--d775de94945311f1a7231607ee4eb77e.web.val.run/";
 
 
 // ── In-Chat Interactive Product Card Component ────────────
@@ -270,13 +271,32 @@ export function LUNOChatWidget() {
 
       historyPayload.push({ role: "user", content: query });
 
-      const response = await fetch(CHATBOT_ENDPOINT, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ messages: historyPayload }),
-      });
+      const callChatEndpoint = async (url: string) => {
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ messages: historyPayload }),
+        });
+        const json = await res.json().catch(() => ({}));
+        return { res, json };
+      };
 
-      const data = await response.json().catch(() => ({}));
+      // Try local /api/chat first (full 30-product Firestore catalog), fallback seamlessly to Val Town if unavailable
+      let { res: response, json: data } = await callChatEndpoint(PRIMARY_CHATBOT_ENDPOINT);
+      if (
+        PRIMARY_CHATBOT_ENDPOINT !== FALLBACK_CHATBOT_ENDPOINT &&
+        (!response.ok || data?.error || (!data?.reply && !data?.text && !data?.message))
+      ) {
+        try {
+          const fallback = await callChatEndpoint(FALLBACK_CHATBOT_ENDPOINT);
+          if (fallback.res.ok && (fallback.json?.reply || fallback.json?.text || fallback.json?.message)) {
+            response = fallback.res;
+            data = fallback.json;
+          }
+        } catch {
+          // Keep original response if fallback fails
+        }
+      }
       const botReply =
         data.reply ||
         data.text ||

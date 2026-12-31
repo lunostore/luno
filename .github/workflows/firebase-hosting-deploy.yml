@@ -1,25 +1,12 @@
-name: Deploy to Firebase Hosting on push
-'on':
-  push:
-    branches:
-      - main
-      - master
+# Workflow disabled — Production hosting runs on Vercel (https://www.lunostore.shop).
+# Previously targeted legacy Firebase Hosting site `nxtbrand` (project `nxt1-a4254`).
+name: Firebase Hosting Deploy (Disabled)
+
+on:
+  workflow_dispatch:
 
 jobs:
-  build_and_deploy:
+  disabled:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: 'npm'
-      - run: npm ci
-      - run: npm run build
-      - uses: FirebaseExtended/action-hosting-deploy@v0
-        with:
-          repoToken: '${{ secrets.GITHUB_TOKEN }}'
-          firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT_NXT1_A4254 }}'
-          channelId: live
-          projectId: nxt1-a4254
-          target: nxtbrand
+      - run: echo "Firebase Hosting deploy is disabled; production is deployed on Vercel (https://www.lunostore.shop)."

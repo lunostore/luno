@@ -1,10 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
+import { X } from "lucide-react";
 import { ProductGrid } from "@/components/products/ProductGrid";
 import type { Product } from "@/types/product";
 import { getSiteSettings, type SiteSettings } from "@/lib/firebase/firestore";
+import {
+  FILTER_PRODUCTS_EVENT,
+  normalizeArabicText,
+  type StorefrontFilterPayload,
+} from "@/features/voice-assistant/storefront-bus";
 
 interface FeaturedProductsProps {
   products: Product[];
@@ -12,6 +18,7 @@ interface FeaturedProductsProps {
 
 export function FeaturedProducts({ products }: FeaturedProductsProps) {
   const [settings, setSettings] = useState<SiteSettings | null>(null);
+  const [activeFilter, setActiveFilter] = useState<StorefrontFilterPayload | null>(null);
 
   useEffect(() => {
     getSiteSettings()
@@ -20,6 +27,78 @@ export function FeaturedProducts({ products }: FeaturedProductsProps) {
       })
       .catch(console.error);
   }, []);
+
+  useEffect(() => {
+    const handleVoiceFilter = (event: Event) => {
+      const detail = (event as CustomEvent<StorefrontFilterPayload>).detail;
+      if (!detail || detail.clear) {
+        setActiveFilter(null);
+      } else {
+        setActiveFilter(detail);
+      }
+      const el = document.getElementById("products");
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+      }
+    };
+
+    window.addEventListener(FILTER_PRODUCTS_EVENT, handleVoiceFilter);
+    return () => window.removeEventListener(FILTER_PRODUCTS_EVENT, handleVoiceFilter);
+  }, []);
+
+  const displayedProducts = useMemo(() => {
+    if (!activeFilter) return products;
+
+    const q = normalizeArabicText(activeFilter.query || "");
+    const cat = normalizeArabicText(activeFilter.category || "");
+
+    const filtered = products.filter((p) => {
+      const effectivePrice = p.salePrice && p.salePrice < p.price ? p.salePrice : p.price;
+      if (typeof activeFilter.maxPrice === "number" && effectivePrice > activeFilter.maxPrice) {
+        return false;
+      }
+      if (typeof activeFilter.minPrice === "number" && effectivePrice < activeFilter.minPrice) {
+        return false;
+      }
+
+      const haystack = normalizeArabicText(
+        [
+          p.name,
+          p.category,
+          p.description,
+          p.subtitle,
+          p.material,
+          p.fit,
+          ...(p.variants?.map((v) => v.colorName) || []),
+        ]
+          .filter(Boolean)
+          .join(" ")
+      );
+
+      if (cat && !haystack.includes(cat)) {
+        // Also try partial word stems (e.g., هوديز -> هودي, تيشيرتات -> تيشيرت, بناطيل -> بنطلون)
+        const stem = cat.replace(/(ات|يز|ين|ون)$/g, "");
+        if (!stem || !haystack.includes(stem)) {
+          return false;
+        }
+      }
+
+      if (q) {
+        const tokens = q.split(" ").filter((t) => t.length >= 2);
+        if (tokens.length > 0) {
+          const matchedAny = tokens.some((tok) => {
+            const stem = tok.replace(/(ات|يز|ين|ون)$/g, "");
+            return haystack.includes(tok) || (stem.length >= 2 && haystack.includes(stem));
+          });
+          if (!matchedAny) return false;
+        }
+      }
+
+      return true;
+    });
+
+    return filtered;
+  }, [products, activeFilter]);
 
   if (products.length === 0) return null;
 
@@ -42,12 +121,52 @@ export function FeaturedProducts({ products }: FeaturedProductsProps) {
             viewport={{ once: true }}
             transition={{ delay: 0.1 }}
           >
-            {settings?.featuredTitle || "Our Collection"}
+            {activeFilter?.label || settings?.featuredTitle || "Our Collection"}
           </motion.h2>
         </div>
+
+        {activeFilter && (
+          <div
+            dir="rtl"
+            className="inline-flex items-center gap-2.5 self-start md:self-auto bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 px-4 py-2 rounded-full text-xs font-bold shadow-md"
+          >
+            <span>
+              نتائج البحث الصوتي ({displayedProducts.length})
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveFilter(null)}
+              className="inline-flex items-center gap-1 bg-white/15 dark:bg-zinc-900/15 hover:bg-white/25 dark:hover:bg-zinc-900/25 px-2.5 py-1 rounded-full transition-colors cursor-pointer"
+            >
+              <span>عرض الكل</span>
+              <X size={12} />
+            </button>
+          </div>
+        )}
       </div>
 
-      <ProductGrid products={products} columns={4} />
+      {displayedProducts.length > 0 ? (
+        <ProductGrid products={displayedProducts} columns={4} />
+      ) : (
+        <div
+          dir="rtl"
+          className="text-center py-16 px-4 rounded-3xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900/40"
+        >
+          <p className="text-base font-bold text-foreground mb-2">
+            لا توجد منتجات مطابقة لهذا الفلتر حالياً
+          </p>
+          <p className="text-xs text-muted-foreground mb-5">
+            يمكنك عرض كل منتجات Luno Store أو سؤال المساعد الصوتي عن قطعة أخرى
+          </p>
+          <button
+            type="button"
+            onClick={() => setActiveFilter(null)}
+            className="px-5 py-2.5 rounded-full bg-foreground text-background text-xs font-bold hover:opacity-90 transition-opacity cursor-pointer"
+          >
+            عرض جميع المنتجات
+          </button>
+        </div>
+      )}
     </section>
   );
 }

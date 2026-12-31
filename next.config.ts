@@ -4,6 +4,7 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
   compress: true,
+  serverExternalPackages: ["msedge-tts"],
   images: {
     unoptimized: true,
     formats: ["image/avif", "image/webp"],
@@ -30,7 +31,7 @@ const nextConfig: NextConfig = {
   experimental: {
     optimizePackageImports: ["lucide-react"],
     serverActions: {
-      allowedOrigins: ["localhost:3000"],
+      allowedOrigins: ["localhost:3000", "www.lunostore.shop", "lunostore.shop"],
     },
   },
 };

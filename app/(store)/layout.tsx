@@ -8,6 +8,7 @@ import { VisitorTracker } from "@/components/analytics/VisitorTracker";
 import { MaintenanceGuard } from "@/components/layout/MaintenanceGuard";
 import { ProductModalProvider } from "@/features/product-modal/ProductModalProvider";
 import { LUNOChatWidget } from "@/components/chat/LUNOChatWidget";
+import { LunoVoiceCopilot } from "@/components/voice/LunoVoiceCopilot";
 import { AnnouncementBar } from "@/components/layout/AnnouncementBar";
 
 export default function StoreLayout({
@@ -26,6 +27,7 @@ export default function StoreLayout({
         <main>{children}</main>
         <Footer />
         <LUNOChatWidget />
+        <LunoVoiceCopilot />
       </ProductModalProvider>
     </MaintenanceGuard>
   );

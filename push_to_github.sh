@@ -37,7 +37,7 @@ echo ""
 echo "==================================================="
 echo "  PUSHING TO GITHUB..."
 echo "==================================================="
-git push -u origin main --force
+git push -u origin main
 
 echo ""
 echo "Done! Check your repository at https://github.com/lunostore/luno"
