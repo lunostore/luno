@@ -591,7 +591,7 @@ ${JSON.stringify(catalogJson)}`;
 
     // ── Tier 1: Free Gemini Flash API (Native JSON mode) ──
     if (geminiKey) {
-      for (const model of ["gemini-2.5-flash", "gemini-2.0-flash", "gemini-2.0-flash-lite"]) {
+      for (const model of ["gemini-3.8-flash", "gemini-3-flash-preview", "gemini-2.5-flash", "gemini-2.0-flash"]) {
         try {
           const geminiContents = trimmedHistory.map((m) => ({
             role: m.role === "user" ? "user" : "model",
