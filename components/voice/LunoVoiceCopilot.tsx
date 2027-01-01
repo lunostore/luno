@@ -114,17 +114,17 @@ interface SpeechRecognitionInstance {
 type SpeechRecognitionCtor = new () => SpeechRecognitionInstance;
 
 const VOICE_GENDER_KEY = "luno_voice_copilot_gender_v1";
-const HEARING_MODE_KEY = "luno_voice_hearing_mode_v1";
+const HEARING_MODE_KEY = "luno_voice_hearing_mode_v2";
 const MASCOT_NAME = "لوني";
-const GREETING_TEXT = "أهلاً بيك في Luno Store! أنا لوني، تحب أجيبلك إيه؟";
+const GREETING_TEXT = "أهلاً بيك في Luno Store! أنا لوني، قولي محتاج تيشيرت إيه أو مقاسك وأنا أدوسلك عليه فوراً!";
 const SILENT_WAV_DATA_URI =
   "data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA";
 
 const QUICK_SUGGESTIONS = [
-  "إيه المنتجات اللي عندكم؟",
-  "ارقص يا لوني!",
+  "محتاج تيشيرت 2XL",
+  "روح لتيشيرت يقين",
   "طولي 180 ووزني 100",
-  "وريني السلة فيها إيه",
+  "افتح السلة",
 ];
 
 const TICKLE_LINES_AR = [
@@ -217,11 +217,19 @@ export function LunoVoiceCopilot() {
   const [lookDir, setLookDir] = useState<MascotLookDir>("center");
   const [micLevel, setMicLevel] = useState(0);
   const [tickleBubble, setTickleBubble] = useState<string | null>(null);
+  const [clickSpot, setClickSpot] = useState<{
+    x: number;
+    y: number;
+    w: number;
+    h: number;
+    label?: string;
+    id: number;
+  } | null>(null);
   const [actionPulse, setActionPulse] = useState(0);
   const [viewport, setViewport] = useState({ w: 1200, h: 800 });
 
   const [voiceGender, setVoiceGender] = useState<"female" | "male">("female");
-  const [hearingMode, setHearingMode] = useState<HearingMode>("ai_mix");
+  const [hearingMode, setHearingMode] = useState<HearingMode>("ar");
   const [isMuted, setIsMuted] = useState(false);
   const [isVoiceSessionActive, setIsVoiceSessionActive] = useState(false);
   const [interimTranscript, setInterimTranscript] = useState("");
@@ -308,6 +316,63 @@ export function LunoVoiceCopilot() {
       }
     },
     [viewport.w, viewport.h, triggerTrick]
+  );
+
+  /**
+   * True Co-Browsing Physical Pointer ("أكنه راح داس"):
+   * Finds the REAL live DOM element, scrolls it into view, flies Luni straight onto it,
+   * flashes a golden highlight frame + tactile click ripple directly over the element,
+   * and returns after the tap beat so the action feels physically clicked!
+   */
+  const flyAndClickDomTarget = useCallback(
+    async (selector: string, label?: string): Promise<boolean> => {
+      if (typeof document === "undefined") return false;
+      const el = document.querySelector(selector) as HTMLElement | null;
+      if (!el) return false;
+
+      const rect0 = el.getBoundingClientRect();
+      const isOffscreen = rect0.top < 70 || rect0.bottom > window.innerHeight - 60;
+      if (isOffscreen) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        await new Promise((r) => setTimeout(r, 380));
+      }
+
+      const rect = el.getBoundingClientRect();
+      if (rect.width === 0 && rect.height === 0) return false;
+
+      // Convert viewport coordinates to Luni's bottom-left anchor offset
+      const anchorLeft = viewport.w < 640 ? 16 : 24;
+      const anchorBottom = viewport.w < 640 ? 20 : 24;
+      const mascotBaseCenterX = anchorLeft + 40;
+      const mascotBaseCenterY = viewport.h - anchorBottom - 40;
+
+      const targetCenterX = rect.left + rect.width / 2;
+      const targetCenterY = rect.top + rect.height / 2;
+
+      const flyX = Math.round(targetCenterX - mascotBaseCenterX);
+      const flyY = Math.round(targetCenterY - mascotBaseCenterY);
+
+      setViewMode("mini");
+      flyMascotTo(flyX, flyY, "hop", 700);
+      await new Promise((r) => setTimeout(r, 360));
+
+      const spotId = Date.now();
+      setClickSpot({
+        x: rect.left,
+        y: rect.top,
+        w: rect.width,
+        h: rect.height,
+        label,
+        id: spotId,
+      });
+      setTimeout(() => {
+        setClickSpot((prev) => (prev && prev.id === spotId ? null : prev));
+      }, 1150);
+
+      await new Promise((r) => setTimeout(r, 240));
+      return true;
+    },
+    [viewport.w, viewport.h, flyMascotTo]
   );
 
   // Full-Screen Dance Party Choreography (Luni puts on shades, dances, backflips & glides!)
@@ -602,11 +667,14 @@ export function LunoVoiceCopilot() {
       const savedHearing = localStorage.getItem(HEARING_MODE_KEY) as HearingMode | null;
       if (savedHearing === "ai_mix" || savedHearing === "ar" || savedHearing === "en") {
         setHearingMode(savedHearing);
+      } else if (!getSpeechRecognitionCtor()) {
+        // Auto-use Whisper WAV on Firefox / Safari where SpeechRecognition is absent
+        setHearingMode("ai_mix");
       }
     } catch {
       // ignore
     }
-    addLog("MIC", "لوني جاهز • وضع الاستماع الافتراضي: AI ميكس (عربي + إنجليزي)");
+    addLog("MIC", "لوني Co-Browser جاهز • وضع السمع: فوري AR+EN (مع Whisper Large v3 احتياطي)");
   }, [addLog]);
 
   // Pre-warm greeting WAV in background so first tap plays in 0ms!
@@ -667,17 +735,17 @@ export function LunoVoiceCopilot() {
 
   const cycleHearingMode = useCallback(() => {
     setHearingMode((prev) => {
-      const next: HearingMode = prev === "ai_mix" ? "ar" : prev === "ar" ? "en" : "ai_mix";
+      const next: HearingMode = prev === "ar" ? "ai_mix" : prev === "ai_mix" ? "en" : "ar";
       try {
         localStorage.setItem(HEARING_MODE_KEY, next);
       } catch {
         // ignore
       }
       const label =
-        next === "ai_mix"
-          ? "AI ميكس (عربي + إنجليزي مع بعض)"
-          : next === "ar"
-            ? "عربي فوري (ميكس ذكي)"
+        next === "ar"
+          ? "فوري AR+EN (سريع ودقيق)"
+          : next === "ai_mix"
+            ? "Whisper AI (عربي + إنجليزي)"
             : "English Instant";
       addLog("MIC", `تم تبديل وضع الاستماع إلى: ${label}`);
       toast.success(`وضع السمع: ${label}`);
@@ -912,47 +980,56 @@ export function LunoVoiceCopilot() {
           case "filter_products": {
             closeProduct();
             closeCart();
+            const filterPayload = {
+              query: action.query,
+              category: action.category,
+              size: action.size,
+              color: action.color,
+              maxPrice: action.maxPrice,
+              minPrice: action.minPrice,
+              label: action.label,
+              clear: action.clear,
+            };
             if (pathname !== "/") {
               router.push("/");
               setTimeout(() => {
-                dispatchFilterProducts({
-                  query: action.query,
-                  category: action.category,
-                  maxPrice: action.maxPrice,
-                  minPrice: action.minPrice,
-                  label: action.label,
-                  clear: action.clear,
-                });
+                dispatchFilterProducts(filterPayload);
               }, 240);
             } else {
-              dispatchFilterProducts({
-                query: action.query,
-                category: action.category,
-                maxPrice: action.maxPrice,
-                minPrice: action.minPrice,
-                label: action.label,
-                clear: action.clear,
-              });
+              dispatchFilterProducts(filterPayload);
             }
             setViewMode("mini");
-            moveMascotToStage(action.clear ? "dock" : "browse", "backflip");
+            moveMascotToStage(action.clear ? "dock" : "browse", "hop");
             badge = action.clear ? "عرض جميع المنتجات" : action.label || "تم تصفية المنتجات";
             break;
           }
 
           case "open_product": {
             closeCart();
+            // Physically fly to the exact Product Card on screen & click it ("أكنه راح داس")!
+            const clickedCard = await flyAndClickDomTarget(
+              `[data-luni-product-id="${action.productId}"]`,
+              "فتح المنتج"
+            );
             openProduct(action.productId);
             setViewMode("mini");
-            moveMascotToStage("product", "backflip");
+            if (!clickedCard) moveMascotToStage("product", "hop");
             if (action.colorName || action.size) {
-              setTimeout(() => {
+              setTimeout(async () => {
+                if (action.size) {
+                  const upper = action.size.trim().toUpperCase();
+                  const alt = upper === "XXL" ? "2XL" : upper === "2XL" ? "XXL" : upper;
+                  await flyAndClickDomTarget(
+                    `[data-luni-size="${upper}"], [data-luni-size="${alt}"]`,
+                    `اختيار مقاس ${action.size}`
+                  );
+                }
                 dispatchSelectVariant({
                   productId: action.productId,
                   colorName: action.colorName,
                   size: action.size,
                 });
-              }, 300);
+              }, 420);
             }
             logChatEvent("product_recommended", { productId: action.productId });
             badge = action.size ? `فتح المنتج • مقاس ${action.size}` : "تم فتح المنتج";
@@ -960,6 +1037,16 @@ export function LunoVoiceCopilot() {
           }
 
           case "select_variant": {
+            if (action.size) {
+              const upper = action.size.trim().toUpperCase();
+              const alt = upper === "XXL" ? "2XL" : upper === "2XL" ? "XXL" : upper;
+              await flyAndClickDomTarget(
+                `[data-luni-size="${upper}"], [data-luni-size="${alt}"]`,
+                `مقاس ${action.size}`
+              );
+            } else if (action.colorName) {
+              await flyAndClickDomTarget(`[data-luni-color="${action.colorName}"]`, action.colorName);
+            }
             dispatchSelectVariant({
               productId: action.productId,
               colorName: action.colorName,
@@ -981,6 +1068,11 @@ export function LunoVoiceCopilot() {
             }
 
             if (targetProduct) {
+              // Fly to Add-to-Cart button (inside modal) OR the product card on screen!
+              const tappedAdd =
+                (await flyAndClickDomTarget('[data-luni-action="add-to-cart"]', "إضافة للسلة")) ||
+                (await flyAndClickDomTarget(`[data-luni-product-id="${targetProduct.id}"]`, "إضافة للسلة"));
+
               const matchedVariant = action.colorName
                 ? targetProduct.variants?.find((v) =>
                     normalizeArabicText(v.colorName).includes(normalizeArabicText(action.colorName || ""))
@@ -1015,7 +1107,8 @@ export function LunoVoiceCopilot() {
                 selectedColor: colorObj.name,
                 selectedSize: chosenSize,
               });
-              moveMascotToStage("cart", "dance");
+              if (!tappedAdd) moveMascotToStage("cart", "dance");
+              else triggerTrick("dance", 2200);
               badge = `أُضيف للسلة (${chosenSize})`;
             }
             break;
@@ -1023,6 +1116,8 @@ export function LunoVoiceCopilot() {
 
           case "open_cart": {
             closeProduct();
+            // Fly straight to the Navbar Cart Icon & press it ("أكنه راح داس على السلة")!
+            await flyAndClickDomTarget('[data-luni-action="open-cart"]', "فتح السلة");
             openCart();
             setViewMode("mini");
             moveMascotToStage("cart", "wave");
@@ -1031,6 +1126,7 @@ export function LunoVoiceCopilot() {
           }
 
           case "go_to_checkout": {
+            await flyAndClickDomTarget('[data-luni-action="checkout"]', "إتمام الشراء");
             closeProduct();
             closeCart();
             router.push("/checkout");
@@ -1067,6 +1163,7 @@ export function LunoVoiceCopilot() {
       openCart,
       closeCart,
       moveMascotToStage,
+      flyAndClickDomTarget,
       startDanceParty,
       triggerTrick,
       addLog,
@@ -1115,14 +1212,23 @@ export function LunoVoiceCopilot() {
 
       const t0 = performance.now();
       try {
+        // Live DOM Sight: collect visible product IDs currently on the user's screen!
+        const visibleProductIds =
+          typeof document !== "undefined"
+            ? Array.from(document.querySelectorAll<HTMLElement>("[data-luni-product-id]"))
+                .map((el) => el.dataset.luniProductId || "")
+                .filter(Boolean)
+            : [];
+
         const res = await fetch("/api/voice-agent", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
-            messages: nextHistory.slice(-8).map((m) => ({ role: m.role, content: m.content })),
+            messages: nextHistory.slice(-12).map((m) => ({ role: m.role, content: m.content })),
             context: {
               currentPath: pathname || "/",
               activeProductId,
+              visibleProductIds,
               cartItems: cartItems.map((i) => ({
                 productId: i.product.id,
                 name: i.product.name,
@@ -1332,7 +1438,7 @@ export function LunoVoiceCopilot() {
       recognition.lang = langCode;
       recognition.continuous = true;
       recognition.interimResults = true;
-      recognition.maxAlternatives = 3;
+      recognition.maxAlternatives = 5;
 
       let finalSegments = "";
       let dispatched = false;
@@ -1632,7 +1738,7 @@ export function LunoVoiceCopilot() {
         : { x: 0, y: 0 };
 
   const hearingLabel =
-    hearingMode === "ai_mix" ? "AI ميكس" : hearingMode === "ar" ? "عربي" : "EN";
+    hearingMode === "ar" ? "فوري" : hearingMode === "ai_mix" ? "Whisper" : "EN";
 
   const statusLabel =
     mascotState === "listening"
@@ -1709,7 +1815,43 @@ export function LunoVoiceCopilot() {
   );
 
   return (
-    <motion.div
+    <>
+      {/* ── PHYSICAL CO-BROWSING CLICK SPOTLIGHT ("أكنه راح داس") ── */}
+      <AnimatePresence>
+        {clickSpot && (
+          <motion.div
+            key={clickSpot.id}
+            initial={{ opacity: 0, scale: 0.92 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 1.05 }}
+            transition={{ duration: 0.25 }}
+            style={{
+              left: clickSpot.x - 4,
+              top: clickSpot.y - 4,
+              width: clickSpot.w + 8,
+              height: clickSpot.h + 8,
+            }}
+            className="fixed z-[99998] pointer-events-none rounded-2xl border-2 border-[#D4B886] shadow-[0_0_0_4px_rgba(212,184,134,0.28)]"
+          >
+            <motion.span
+              initial={{ scale: 0.2, opacity: 0.95 }}
+              animate={{ scale: 2.2, opacity: 0 }}
+              transition={{ duration: 0.65, ease: "easeOut" }}
+              className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#D4B886]/60 border-2 border-white"
+            />
+            {clickSpot.label && (
+              <span
+                dir="rtl"
+                className="absolute -top-7 left-1/2 -translate-x-1/2 whitespace-nowrap px-2.5 py-0.5 rounded-full bg-zinc-950 text-[#D4B886] text-[10px] font-black shadow-lg"
+              >
+                {MASCOT_NAME}: {clickSpot.label}
+              </span>
+            )}
+          </motion.div>
+        )}
+      </AnimatePresence>
+
+      <motion.div
       drag={viewMode === "mini"}
       dragMomentum={false}
       dragElastic={0.14}
@@ -1972,7 +2114,7 @@ export function LunoVoiceCopilot() {
           >
             {/* Header Bar */}
             <div className="px-3.5 py-3 border-b border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between gap-1.5">
-              <div className="flex items-center gap-1.5 flex-wrap">
+              <div className="flex items-center gap-1 flex-nowrap min-w-0">
                 <button
                   type="button"
                   onClick={cycleHearingMode}
@@ -2379,5 +2521,6 @@ export function LunoVoiceCopilot() {
         )}
       </motion.div>
     </motion.div>
+    </>
   );
 }

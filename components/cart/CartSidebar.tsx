@@ -239,6 +239,7 @@ export function CartSidebar() {
 
                 <button
                   type="button"
+                  data-luni-action="checkout"
                   onClick={handleGoToCheckout}
                   className="flex items-center justify-center gap-2 w-full py-3.5 bg-black text-white dark:bg-white dark:text-black rounded-xl font-bold text-xs hover:opacity-90 transition-all shadow-lg cursor-pointer"
                 >

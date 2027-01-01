@@ -616,6 +616,7 @@ export default function ProductDetailClient({ overrideSlug, onClose }: { overrid
                       key={variant.colorHex}
                       onClick={() => handleColorSelect(variant)}
                       title={variant.colorName}
+                      data-luni-color={variant.colorName}
                       className={`w-7 h-7 rounded-full border-2 border-black dark:border-white transition-all shadow-sm ${
                         selectedColor?.hex === variant.colorHex
                           ? "ring-2 ring-amber-500 dark:ring-amber-400 scale-110 z-10"
@@ -655,6 +656,7 @@ export default function ProductDetailClient({ overrideSlug, onClose }: { overrid
                         key={sizeStockItem.size}
                         disabled={isOutOfStock}
                         onClick={() => setSelectedSize(sizeStockItem.size)}
+                        data-luni-size={sizeStockItem.size.trim().toUpperCase()}
                         className={`min-w-[36px] px-2.5 py-1 rounded-lg border text-xs font-semibold transition-all ${
                           isOutOfStock
                             ? "bg-gray-100 text-gray-400 border-gray-100 cursor-not-allowed line-through"
@@ -694,6 +696,7 @@ export default function ProductDetailClient({ overrideSlug, onClose }: { overrid
                 type="button"
                 onClick={handleAddToCart}
                 disabled={adding || sizeStock === 0}
+                data-luni-action="add-to-cart"
                 className="flex-1 h-10 bg-black text-white dark:bg-white dark:text-black rounded-lg font-bold text-xs flex items-center justify-center gap-2 hover:bg-zinc-800 dark:hover:bg-zinc-200 transition-all shadow-md active:scale-[0.98] disabled:opacity-50 cursor-pointer"
               >
                 {adding ? (

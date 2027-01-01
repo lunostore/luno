@@ -168,6 +168,8 @@ export function ProductCard({ product, index = 0 }: ProductCardProps) {
         onClick={handleCardClick}
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
+        data-luni-product-id={product.id}
+        data-luni-product-name={product.name}
         className="group relative w-full h-full rounded-[22px] border border-[#cdcdcd] dark:border-zinc-800 hover:border-[#292929] dark:hover:border-zinc-400 transition-[border-color] duration-300 ease-[cubic-bezier(0.76,0,0.24,1)] bg-white dark:bg-[#121214] cursor-pointer overflow-visible flex flex-col justify-between"
         data-cursor-size="80px"
         data-cursor-text="Ver"

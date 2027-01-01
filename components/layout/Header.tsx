@@ -121,6 +121,8 @@ export function Header() {
             <div className="flex items-center gap-2 sm:gap-4 z-20">
               {/* Cart Toggle */}
               <motion.button
+                id="cartButton"
+                data-luni-action="open-cart"
                 onClick={toggleCart}
                 className={cn(
                   "relative p-2 transition-all duration-300 rounded-xl hover:bg-black/5 dark:hover:bg-white/5",

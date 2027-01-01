@@ -9,6 +9,8 @@ import { getSiteSettings, type SiteSettings } from "@/lib/firebase/firestore";
 import {
   FILTER_PRODUCTS_EVENT,
   normalizeArabicText,
+  expandBilingualTerms,
+  productHasSizeInStock,
   type StorefrontFilterPayload,
 } from "@/features/voice-assistant/storefront-bus";
 
@@ -51,6 +53,8 @@ export function FeaturedProducts({ products }: FeaturedProductsProps) {
 
     const q = normalizeArabicText(activeFilter.query || "");
     const cat = normalizeArabicText(activeFilter.category || "");
+    const colorQ = normalizeArabicText(activeFilter.color || "");
+    const sizeQ = (activeFilter.size || "").trim();
 
     const filtered = products.filter((p) => {
       const effectivePrice = p.salePrice && p.salePrice < p.price ? p.salePrice : p.price;
@@ -59,6 +63,12 @@ export function FeaturedProducts({ products }: FeaturedProductsProps) {
       }
       if (typeof activeFilter.minPrice === "number" && effectivePrice < activeFilter.minPrice) {
         return false;
+      }
+
+      // Real in-stock Size Filter (handles 2XL <-> XXL, 3XL <-> XXXL accurately!)
+      if (sizeQ) {
+        const sizeCheck = productHasSizeInStock(p, sizeQ);
+        if (!sizeCheck.available) return false;
       }
 
       const haystack = normalizeArabicText(
@@ -75,20 +85,29 @@ export function FeaturedProducts({ products }: FeaturedProductsProps) {
           .join(" ")
       );
 
-      if (cat && !haystack.includes(cat)) {
-        // Also try partial word stems (e.g., هوديز -> هودي, تيشيرتات -> تيشيرت, بناطيل -> بنطلون)
-        const stem = cat.replace(/(ات|يز|ين|ون)$/g, "");
-        if (!stem || !haystack.includes(stem)) {
+      // Bilingual Color Filter (أسود <-> Black, بيبي بلو <-> Baby Blue, etc.)
+      if (colorQ) {
+        const colorTerms = expandBilingualTerms(colorQ);
+        if (!colorTerms.some((term) => haystack.includes(term))) {
           return false;
         }
       }
 
+      // Bilingual Category Filter (تيشيرت <-> T-Shirt, هودي <-> Hoodie, etc.)
+      if (cat) {
+        const catTerms = expandBilingualTerms(cat);
+        if (!catTerms.some((term) => haystack.includes(term))) {
+          return false;
+        }
+      }
+
+      // Bilingual Query Filter
       if (q) {
         const tokens = q.split(" ").filter((t) => t.length >= 2);
         if (tokens.length > 0) {
           const matchedAny = tokens.some((tok) => {
-            const stem = tok.replace(/(ات|يز|ين|ون)$/g, "");
-            return haystack.includes(tok) || (stem.length >= 2 && haystack.includes(stem));
+            const expanded = expandBilingualTerms(tok);
+            return expanded.some((term) => haystack.includes(term));
           });
           if (!matchedAny) return false;
         }

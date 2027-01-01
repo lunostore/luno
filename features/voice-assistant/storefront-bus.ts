@@ -3,6 +3,8 @@ import type { Product } from "@/types/product";
 export interface StorefrontFilterPayload {
   query?: string;
   category?: string;
+  size?: string;
+  color?: string;
   maxPrice?: number;
   minPrice?: number;
   label?: string;
@@ -70,10 +72,70 @@ export function normalizeArabicText(text: string): string {
     .trim();
 }
 
+/** Normalize clothing sizes so 2XL === XXL, 3XL === XXXL, etc. */
+export function normalizeSizeCode(raw: string): string {
+  const s = (raw || "").trim().toUpperCase().replace(/\s+/g, "");
+  if (s === "2XL" || s === "XXL" || s === "2X") return "XXL";
+  if (s === "3XL" || s === "XXXL" || s === "3X") return "3XL";
+  if (s === "4XL" || s === "XXXXL" || s === "4X") return "4XL";
+  return s;
+}
+
+/** Check if a product has a specific size in stock (handles 2XL <-> XXL seamlessly!) */
+export function productHasSizeInStock(
+  product: Pick<Product, "variants">,
+  requestedSize: string
+): { available: boolean; matchedSize?: string } {
+  const target = normalizeSizeCode(requestedSize);
+  if (!target) return { available: true };
+  for (const v of product.variants || []) {
+    for (const sz of v.sizes || []) {
+      if (normalizeSizeCode(sz.size) === target && (sz.stock ?? 0) > 0) {
+        return { available: true, matchedSize: sz.size };
+      }
+    }
+  }
+  return { available: false };
+}
+
+/** Bilingual Arabic <-> English fashion synonym groups for accurate storefront search */
+export const BILINGUAL_FASHION_GROUPS: string[][] = [
+  ["تيشيرت", "تيشرت", "تيشيرتات", "تيشرتات", "تي شيرت", "t-shirt", "tshirt", "t shirt", "tee", "tees", "shirt"],
+  ["هودي", "هوديز", "سويت شيرت", "سويتشيرت", "hoodie", "hoodies", "sweatshirt"],
+  ["بنطلون", "بناطيل", "كارجو", "جينز", "باجي", "pants", "cargo", "jeans", "trouser", "jogger", "baggy"],
+  ["جاكيت", "جاكيتات", "جواكت", "jacket", "jackets", "bomber"],
+  ["شورت", "شورتات", "short", "shorts"],
+  ["اسود", "أسود", "بلاك", "black"],
+  ["ابيض", "أبيض", "وايت", "white"],
+  ["بيبي بلو", "ازرق", "أزرق", "سماوي", "كحلي", "baby blue", "blue", "navy"],
+  ["رمادي", "رصاصي", "جراي", "gray", "grey"],
+  ["بيج", "كريمي", "beige", "cream", "off white", "اوف وايت"],
+  ["يقين", "ياكين", "ياقين", "yaqeen"],
+  ["مصر", "ايجيبت", "ايجبت", "egypt"],
+  ["لونو", "لونه", "luno"],
+  ["بلوبيري", "توت", "blueberry"],
+];
+
+export function expandBilingualTerms(token: string): string[] {
+  const norm = normalizeArabicText(token);
+  if (!norm) return [];
+  const stem = norm.replace(/(ات|يز|ين|ون)$/g, "");
+  const expanded = new Set<string>([norm]);
+  if (stem.length >= 2) expanded.add(stem);
+
+  for (const group of BILINGUAL_FASHION_GROUPS) {
+    const normGroup = group.map((g) => normalizeArabicText(g));
+    if (normGroup.some((g) => g === norm || (stem.length >= 2 && g === stem))) {
+      for (const g of normGroup) expanded.add(g);
+    }
+  }
+  return Array.from(expanded);
+}
+
 /**
  * Egyptian Arabic + English Code-Switching Transcript Repair Engine.
- * Fixes common phonetic garbling when an Egyptian mixes Arabic & English in the same sentence
- * (e.g. "عايز تيشرت ياكين بيبي بلو مقاس اكسيل" -> clean searchable mixed transcript).
+ * Strictly idempotent & natural — repairs spoken sizes (2XL / تو اكس ال / دبل اكس),
+ * brand names, colors, and clothing terms from both Google Speech and Whisper.
  */
 export function repairMixedArabicEnglish(raw: string): string {
   if (!raw) return "";
@@ -87,9 +149,9 @@ export function repairMixedArabicEnglish(raw: string): string {
     .replace(/[۰-۹]/g, (d) => String(faDigits.indexOf(d)));
 
   const replacements: Array<[RegExp, string]> = [
-    // Brand & Mascot phonetic repairs (strictly idempotent & natural)
+    // Brand & Product phonetic repairs (strictly idempotent)
     [/(?:الاونو|الأونو|لونه|لونو)\s*(?:ستور|سطور|ستورز)?/gi, "Luno Store"],
-    [/(?:ياكين|ياقين|يا قين|ياقيين|ريتيكين)/gi, "يقين"],
+    [/(?:ياكين|ياقين|يا قين|ياقيين|ريتيكين|دفتكين|دفتي\s*كين)/gi, "يقين"],
     [/(?:ايجيبت|إيجيبت|ايجبت|إيجبت)/gi, "Egypt"],
     [/(?:بلوبيري|بلو بيري|بلوبري)/gi, "Blueberry"],
 
@@ -101,20 +163,20 @@ export function repairMixedArabicEnglish(raw: string): string {
     [/(?:اوفر\s*سايز|أوفر\s*سايز|اوفر\s*سيز|اوفرسايز)/gi, "oversized"],
 
     // Colors phonetic repairs
-    [/(?:بيبي\s*بلوا|ببي\s*بلو)/gi, "بيبي بلو"],
+    [/(?:بيبي\s*بلوا|ببي\s*بلو|بيبي\s*بلوما)/gi, "بيبي بلو"],
     [/(?:بلاك|بلك)(?=\s|$)/gi, "أسود"],
     [/(?:وايت|ويت)(?=\s|$)/gi, "أبيض"],
     [/(?:جراي|غراي|جري|غري)(?=\s|$)/gi, "رمادي"],
 
-    // Sizes & Measurements phonetic repairs
+    // Spoken Sizes & Measurements (CRITICAL: handles ALL Egyptian ways of saying 2XL/3XL/XL!)
     [/(?:ميت\s*كيلو|متكيلو|مية\s*كيلو|مائة\s*كيلو)/gi, "100 كيلو"],
     [/(?:تمانين|ثمانين)\s*كيلو/gi, "80 كيلو"],
     [/(?:تسعين)\s*كيلو/gi, "90 كيلو"],
     [/(?:سبعين)\s*كيلو/gi, "70 كيلو"],
     [/(?:ستين)\s*كيلو/gi, "60 كيلو"],
-    [/(?:إكس\s*إكس\s*لارج|اكس\s*اكس\s*لارج|دبل\s*إكس\s*لارج|دبل\s*اكس\s*لارج|تو\s*اكس\s*لارج)/gi, "XXL"],
-    [/(?:إكس\s*لارج|اكس\s*لارج|اكسل|\bexcel\b|\bxl\b)/gi, "XL"],
-    [/(?:ثري\s*اكس\s*لارج|تريبل\s*اكس)/gi, "3XL"],
+    [/(?:ثري\s*اكس\s*ال|ثري\s*إكس\s*إل|ثري\s*اكس\s*لارج|تريبل\s*اكس|3\s*اكس\s*ال|3\s*إكس\s*إل|3\s*اكس\s*لارج|تلاتة\s*اكس|ثلاثة\s*اكس|\b3\s*xl\b|\bxxxl\b)/gi, "3XL"],
+    [/(?:تو\s*اكس\s*ال|تو\s*إكس\s*إل|تو\s*اكس\s*لارج|تو\s*إكس\s*لارج|2\s*اكس\s*ال|2\s*إكس\s*إل|2\s*اكس\s*لارج|2\s*إكس\s*لارج|اتنين\s*اكس\s*لارج|اتنين\s*اكس|اثنين\s*اكس|إكس\s*إكس\s*لارج|اكس\s*اكس\s*لارج|دبل\s*إكس\s*لارج|دبل\s*اكس\s*لارج|دبل\s*اكس|دبل\s*إكس|اكسين\s*لارج|\b2\s*xl\b|\bxxl\b)/gi, "2XL"],
+    [/(?:إكس\s*لارج|اكس\s*لارج|إكس\s*إل|اكس\s*ال|إكسل|اكسل|\bexcel\b|\bxl\b)/gi, "XL"],
     [/(?:ميديام|ميديم)(?=\s|$)/gi, "M"],
     [/(?:سمول|اسمول)(?=\s|$)/gi, "S"],
     [/(?:لارج)(?=\s|$)/gi, "L"],
